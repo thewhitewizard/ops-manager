@@ -1,0 +1,184 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from "vue";
+import { panesOf } from "../model/layout";
+import {
+  activateTab,
+  activeTab,
+  closeTab,
+  moveTab,
+  paneOf,
+  tabs,
+  type Tab,
+} from "../state/workspace";
+import Icon from "./Icon.vue";
+import IconButton from "./IconButton.vue";
+
+const DRAG_THRESHOLD = 5;
+const strip = ref<HTMLElement>();
+
+/** Labels, numbered when several tabs show the same thing. */
+const items = computed(() => {
+  const seen = new Map<string, number>();
+  return tabs.value.map((tab) => {
+    const pane = paneOf(tab.activePane)!;
+    const key = `${pane.alias}/${pane.program.type}/${pane.title}`;
+    const rank = (seen.get(key) ?? 0) + 1;
+    seen.set(key, rank);
+    return {
+      tab,
+      pane,
+      label: rank > 1 ? `${pane.title} ${rank}` : pane.title,
+      others: panesOf(tab.layout).length - 1,
+    };
+  });
+});
+
+watch(activeTab, async () => {
+  await nextTick();
+  strip.value?.querySelector(".active")?.scrollIntoView({ inline: "nearest" });
+});
+
+/** Reorders tabs while dragging one past the middle of its neighbours. */
+function press(event: PointerEvent, tab: Tab) {
+  if (event.button !== 0) return;
+  activateTab(tab.id);
+  const element = event.currentTarget as HTMLElement;
+  const origin = event.clientX;
+  let dragging = false;
+  const move = (next: PointerEvent) => {
+    if (!dragging && Math.abs(next.clientX - origin) < DRAG_THRESHOLD) return;
+    if (!dragging) element.setPointerCapture(next.pointerId);
+    dragging = true;
+    const others = [...strip.value!.querySelectorAll<HTMLElement>(".tab")].filter(
+      (other) => other !== element,
+    );
+    const position = others.filter((other) => {
+      const box = other.getBoundingClientRect();
+      return box.left + box.width / 2 < next.clientX;
+    }).length;
+    moveTab(tab.id, position);
+  };
+  const stop = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", stop);
+    window.removeEventListener("pointercancel", stop);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", stop);
+  window.addEventListener("pointercancel", stop);
+}
+
+function scroll(event: WheelEvent) {
+  strip.value?.scrollBy({ left: event.deltaY || event.deltaX });
+}
+</script>
+
+<template>
+  <div v-if="items.length" ref="strip" class="strip" role="tablist" @wheel.passive="scroll">
+    <div
+      v-for="{ tab, pane, label, others } in items"
+      :key="tab.id"
+      class="tab"
+      :class="[pane.status, { active: tab.id === activeTab?.id }]"
+      role="tab"
+      tabindex="0"
+      :aria-selected="tab.id === activeTab?.id"
+      :title="pane.title === pane.alias ? pane.alias : `${pane.title} on ${pane.alias}`"
+      @pointerdown="press($event, tab)"
+      @keydown.enter="activateTab(tab.id)"
+      @mousedown.prevent
+      @auxclick.middle="closeTab(tab.id)"
+    >
+      <Icon
+        class="kind"
+        :name="
+          { loginShell: 'shell', containerLogs: 'logs', containerShell: 'containers' }[
+            pane.program.type
+          ] as 'shell' | 'logs' | 'containers'
+        "
+      />
+      <span class="truncate">{{ label }}</span>
+      <span v-if="others" class="others">+{{ others }}</span>
+      <IconButton
+        class="close"
+        icon="close"
+        label="Close tab"
+        small
+        tabindex="-1"
+        @pointerdown.stop
+        @click.stop="closeTab(tab.id)"
+      />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.strip {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: 7px;
+  min-width: 110px;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 10px 0 9px;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+}
+
+.tab:hover {
+  background: var(--hover);
+}
+
+.tab.active {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.kind {
+  width: 14px;
+  height: 14px;
+  color: var(--text-faint);
+}
+
+.active .kind {
+  color: var(--text-muted);
+}
+
+.connecting .kind {
+  animation: breathe 1.2s ease-in-out infinite alternate;
+}
+
+.ended .kind {
+  color: var(--bad);
+}
+
+.others {
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+
+.close {
+  display: none;
+  margin: 0 -6px 0 auto;
+}
+
+.tab:hover .close,
+.tab.active .close {
+  display: grid;
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.3;
+  }
+}
+</style>

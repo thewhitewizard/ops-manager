@@ -1,0 +1,36 @@
+<script setup lang="ts">
+const SHAPES = {
+  close: "M4.5 4.5l7 7M11.5 4.5l-7 7",
+  containers: "M2.5 5.5L8 2.5l5.5 3v5L8 13.5l-5.5-3zM2.5 5.5L8 8.5l5.5-3M8 8.5v5",
+  down: "M4 6.5l4 4 4-4",
+  logs: "M3 4h10M3 8h10M3 12h6",
+  plus: "M8 3.5v9M3.5 8h9",
+  refresh: "M13 8a5 5 0 1 1-1.6-3.7M13 2.5v2.8h-2.8",
+  search: "M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.3 10.3l3.2 3.2",
+  shell: "M3.5 4.5L7 8l-3.5 3.5M8.5 11.5h4",
+  sidebar: "M2.5 3.5h11v9h-11zM6.5 3.5v9",
+  splitDown: "M2.5 3h11v10h-11zM2.5 8h11",
+  splitRight: "M2.5 3h11v10h-11zM8 3v10",
+  up: "M4 9.5l4-4 4 4",
+} as const;
+
+defineProps<{ name: keyof typeof SHAPES }>();
+</script>
+
+<template>
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+    <path :d="SHAPES[name]" />
+  </svg>
+</template>
+
+<style scoped>
+svg {
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+</style>

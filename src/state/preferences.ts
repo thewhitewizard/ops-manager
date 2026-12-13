@@ -8,6 +8,7 @@ const defaults = {
   sidebarWidth: 228,
   panelVisible: true,
   panelWidth: 300,
+  diskDetails: false,
   panel: "containers" as "containers" | "commands" | "routines",
   fontSize: FONT_SIZES.initial,
 };

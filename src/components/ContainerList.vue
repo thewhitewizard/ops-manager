@@ -3,8 +3,10 @@ import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 import type { Container } from "../ipc";
 import { groupContainers, healthOf, publishedPorts, shortStatus } from "../model/containers";
 import { containersOf, refreshContainers } from "../state/containers";
+import { refreshStorage } from "../state/disks";
 import { openMenu } from "../state/interface";
 import { openContainer, type PaneStatus } from "../state/workspace";
+import DiskUsage from "./DiskUsage.vue";
 import IconButton from "./IconButton.vue";
 
 const REFRESH_MS = 5000;
@@ -29,6 +31,11 @@ const running = computed(
 function refresh() {
   if (connected.value && document.visibilityState === "visible")
     void refreshContainers(props.alias);
+}
+
+function refreshAll() {
+  refresh();
+  if (connected.value) void refreshStorage(props.alias, true);
 }
 
 let timer = 0;
@@ -76,7 +83,7 @@ function showMenu(event: MouseEvent, container: Container) {
         label="Refresh"
         small
         :disabled="!connected || list.loading"
-        @click="refresh"
+        @click="refreshAll"
       />
     </div>
 
@@ -131,6 +138,7 @@ function showMenu(event: MouseEvent, container: Container) {
         </ul>
       </section>
     </div>
+    <DiskUsage :alias="alias" :connected="connected" />
   </div>
 </template>
 

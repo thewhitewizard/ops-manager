@@ -21,6 +21,30 @@ export interface Container {
   service: string;
 }
 
+/** Sizes are in bytes. */
+export interface Disk {
+  device: string;
+  mount: string;
+  size: number;
+  used: number;
+  available: number;
+}
+
+/** `unused` is the part no container uses. */
+export interface Stored {
+  size: number;
+  unused: number;
+}
+
+export interface DockerUsage {
+  /** Directory where Docker keeps everything. */
+  root: string;
+  images: Stored;
+  containers: Stored;
+  volumes: Stored;
+  buildCache: Stored;
+}
+
 export type Program =
   | { type: "loginShell" }
   | { type: "containerLogs"; container: string }
@@ -143,6 +167,15 @@ export function closeShell(id: number): Promise<void> {
 
 export function listContainers(alias: string): Promise<Container[]> {
   return invoke("list_containers", { alias });
+}
+
+export function listDisks(alias: string): Promise<Disk[]> {
+  return invoke("list_disks", { alias });
+}
+
+/** Slow on hosts with large volumes. */
+export function dockerUsage(alias: string): Promise<DockerUsage> {
+  return invoke("docker_usage", { alias });
 }
 
 export function answerQuestion(id: number, reply: Reply): Promise<void> {

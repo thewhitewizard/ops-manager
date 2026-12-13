@@ -178,9 +178,22 @@ impl server::Handler for Client {
         session: &mut Session,
     ) -> Result<(), Self::Error> {
         session.channel_success(id)?;
-        let command = String::from_utf8_lossy(command);
-        let reply =
-            docker::answer(&command, self.options.docker_needs_sudo).unwrap_or(Reply::Error {
+        let command = String::from_utf8_lossy(command).into_owned();
+        let answer = docker::answer(&command, self.options.docker_needs_sudo);
+        if answer.is_none()
+            && matches!(self.options.shell, ShellMode::Local)
+            && let Some(channel) = self.channels.remove(&id)
+        {
+            tokio::spawn(async move {
+                if let Err(error) = pty::exec(channel, &command).await {
+                    eprintln!("demo command stopped: {error}");
+                }
+            });
+            return Ok(());
+        }
+        let reply = answer
+            .or_else(|| scripted_command(&command))
+            .unwrap_or(Reply::Error {
                 text: "command not found\n",
                 status: 127,
             });
@@ -284,6 +297,15 @@ async fn scripted(
             _ => {}
         }
     }
+}
+
+/// The few commands a scripted host knows, besides Docker's.
+fn scripted_command(command: &str) -> Option<Reply> {
+    let (name, rest) = command.split_once(' ')?;
+    (name == "echo").then(|| Reply::Text {
+        text: format!("{rest}\n"),
+        status: 0,
+    })
 }
 
 async fn finish(writer: &ChannelWriteHalf<Msg>, status: u32) {

@@ -45,9 +45,48 @@ pub enum Error {
     #[error("Invalid container identifier")]
     InvalidContainerId,
 
+    #[error("Add {0} first")]
+    Missing(&'static str),
+
+    #[error("A routine has to run {0}")]
+    InvalidSchedule(&'static str),
+
+    #[error("This routine does not exist any more")]
+    UnknownRoutine,
+
+    #[error(
+        "{0} needs your answer to connect. Run the routine yourself once, keep a shell open on \
+         this host, or load your key in the SSH agent."
+    )]
+    Unattended(String),
+
+    #[error("The connection was lost before the end")]
+    Interrupted,
+
+    #[error("Stopped after running for too long")]
+    TooLong,
+
+    #[error("Cannot use {file}: {reason}")]
+    Storage { file: String, reason: String },
+
     #[error("SSH error: {0}")]
     Ssh(#[from] russh::Error),
 
     #[error(transparent)]
     Io(#[from] io::Error),
+}
+
+impl Error {
+    /// Whether trying again is pointless until the user does something.
+    pub(crate) fn needs_user(&self) -> bool {
+        matches!(
+            self,
+            Self::AuthenticationFailed { .. }
+                | Self::HostKeyChanged { .. }
+                | Self::HostKeyRejected(_)
+                | Self::Unattended(_)
+                | Self::UnknownHost(_)
+                | Self::UnsupportedOption { .. }
+        )
+    }
 }

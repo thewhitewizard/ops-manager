@@ -21,6 +21,13 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(12);
 const EXEC_TIMEOUT: Duration = Duration::from_secs(20);
 const MISSED_KEEPALIVES: usize = 3;
 
+/// Which stream of a command printed something.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stream {
+    Out,
+    Error,
+}
+
 /// Collected result of a command that ran without a terminal.
 #[derive(Debug)]
 pub(crate) struct Output {
@@ -121,28 +128,44 @@ impl Connection {
         Ok(self.handle.channel_open_session().await?)
     }
 
+    /// Runs a short command and collects its output.
     pub async fn exec(&self, command: &str) -> Result<Output> {
-        let run = async {
-            let mut channel = self.open_channel().await?;
-            channel.exec(true, command).await?;
-            let (mut stdout, mut stderr, mut status) = (Vec::new(), Vec::new(), None);
-            while let Some(message) = channel.wait().await {
-                match message {
-                    ChannelMsg::Data { data } => stdout.extend_from_slice(&data),
-                    ChannelMsg::ExtendedData { data, .. } => stderr.extend_from_slice(&data),
-                    ChannelMsg::ExitStatus { exit_status } => status = Some(exit_status),
-                    _ => {}
-                }
-            }
-            Ok(Output {
-                status,
-                stdout: String::from_utf8_lossy(&stdout).into_owned(),
-                stderr: String::from_utf8_lossy(&stderr).into_owned(),
-            })
-        };
-        timeout(EXEC_TIMEOUT, run)
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let run = self.run(command, |stream, bytes| match stream {
+            Stream::Out => stdout.extend_from_slice(bytes),
+            Stream::Error => stderr.extend_from_slice(bytes),
+        });
+        let status = timeout(EXEC_TIMEOUT, run)
             .await
-            .map_err(|_| Error::Timeout)?
+            .map_err(|_| Error::Timeout)??;
+        Ok(Output {
+            status,
+            stdout: String::from_utf8_lossy(&stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&stderr).into_owned(),
+        })
+    }
+
+    /// Runs a command without a terminal and returns its exit status, if it
+    /// had the time to give one.
+    pub async fn run(
+        &self,
+        command: &str,
+        mut output: impl FnMut(Stream, &[u8]),
+    ) -> Result<Option<u32>> {
+        let mut channel = self.open_channel().await?;
+        channel.exec(true, command).await?;
+        // Nothing to read: programs waiting for input end instead of hanging.
+        channel.eof().await?;
+        let mut status = None;
+        while let Some(message) = channel.wait().await {
+            match message {
+                ChannelMsg::Data { data } => output(Stream::Out, &data),
+                ChannelMsg::ExtendedData { data, .. } => output(Stream::Error, &data),
+                ChannelMsg::ExitStatus { exit_status } => status = Some(exit_status),
+                _ => {}
+            }
+        }
+        Ok(status)
     }
 }
 

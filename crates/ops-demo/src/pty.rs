@@ -4,6 +4,7 @@ use std::{
     error::Error,
     io::{Read, Write},
     path::Path,
+    process::Stdio,
 };
 
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
@@ -71,15 +72,44 @@ fn size(cols: u32, rows: u32) -> PtySize {
     }
 }
 
-fn shell(name: &str) -> CommandBuilder {
+/// Runs one command without a terminal.
+pub async fn exec(
+    channel: Channel<Msg>,
+    command: &str,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let mut process = tokio::process::Command::new(shell_program());
+    if process.as_std().get_program() != "powershell.exe" {
+        // A login shell, for the usual programs to be found.
+        process.arg("-l");
+    }
+    let output = process
+        .args(["-c", command])
+        .current_dir(std::env::temp_dir())
+        .stdin(Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await?;
+    channel.data_bytes(output.stdout).await?;
+    channel.extended_data_bytes(1, output.stderr).await?;
+    let code = output.status.code().unwrap_or(1).cast_unsigned();
+    channel.exit_status(code).await?;
+    channel.close().await?;
+    Ok(())
+}
+
+fn shell_program() -> &'static str {
     const GIT_BASH: &str = r"C:\Program Files\Git\bin\bash.exe";
-    let program = if cfg!(windows) && Path::new(GIT_BASH).exists() {
+    if cfg!(windows) && Path::new(GIT_BASH).exists() {
         GIT_BASH
     } else if cfg!(windows) {
         "powershell.exe"
     } else {
         "bash"
-    };
+    }
+}
+
+fn shell(name: &str) -> CommandBuilder {
+    let program = shell_program();
     let mut command = CommandBuilder::new(program);
     if program.contains("bash") {
         command.args(["--noprofile", "--norc", "-i"]);

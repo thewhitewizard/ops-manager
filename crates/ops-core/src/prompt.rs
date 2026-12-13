@@ -41,3 +41,17 @@ pub trait Prompter: Send + Sync {
     /// Returns `None` when the user cancels.
     async fn secret(&self, question: SecretQuestion) -> Option<String>;
 }
+
+/// Nobody is there to answer: every question is declined.
+pub(crate) struct Absent;
+
+#[async_trait]
+impl Prompter for Absent {
+    async fn trust_host_key(&self, _: HostKeyQuestion) -> bool {
+        false
+    }
+
+    async fn secret(&self, _: SecretQuestion) -> Option<String> {
+        None
+    }
+}

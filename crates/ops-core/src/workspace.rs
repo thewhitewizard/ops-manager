@@ -11,6 +11,7 @@ use crate::{
     Error, HostKeyStore, Prompter, Result,
     connection::Connection,
     docker::{Container, ContainerId, Engine},
+    prompt::Absent,
     shell::{Screen, Shell, Size},
     ssh_config::{HostSettings, LocalUser, SshConfig},
 };
@@ -23,6 +24,13 @@ pub enum Program {
     LoginShell,
     ContainerLogs(ContainerId),
     ContainerShell(ContainerId),
+}
+
+/// Whether someone can answer the questions asked while connecting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attendance {
+    Attended,
+    Unattended,
 }
 
 /// Hosts, their connections and the shells open on them.
@@ -76,7 +84,7 @@ impl Workspace {
         size: Size,
         screen: impl Screen,
     ) -> Result<ShellId> {
-        let link = self.connect(alias).await?;
+        let link = self.connect(alias, &self.prompter).await?;
         let command = match &program {
             Program::LoginShell => None,
             Program::ContainerLogs(id) => Some(link.engine.logs(&link.connection, id).await?),
@@ -109,6 +117,39 @@ impl Workspace {
         drop(closed);
     }
 
+    /// Ends every shell.
+    pub fn close_shells(&self) {
+        let closed = std::mem::take(&mut *lock(&self.shells));
+        drop(closed);
+    }
+
+    /// Runs a script without a terminal, connecting if needed, and returns its
+    /// exit status. Both output streams are delivered as they come.
+    pub async fn run(
+        &self,
+        alias: &str,
+        script: &str,
+        attendance: Attendance,
+        mut output: impl FnMut(&[u8]),
+    ) -> Result<u32> {
+        let link = match attendance {
+            Attendance::Attended => self.connect(alias, &self.prompter).await?,
+            Attendance::Unattended => {
+                let nobody: Arc<dyn Prompter> = Arc::new(Absent);
+                self.connect(alias, &nobody)
+                    .await
+                    .map_err(|error| match error {
+                        Error::Cancelled => Error::Unattended(alias.to_owned()),
+                        error => error,
+                    })?
+            }
+        };
+        link.connection
+            .run(script, |_, bytes| output(bytes))
+            .await?
+            .ok_or(Error::Interrupted)
+    }
+
     /// Lists containers over the existing connection; never opens one.
     pub async fn containers(&self, alias: &str) -> Result<Vec<Container>> {
         let link = live(&*self.slot(alias).lock().await)
@@ -116,7 +157,7 @@ impl Workspace {
         link.engine.containers(&link.connection).await
     }
 
-    async fn connect(&self, alias: &str) -> Result<Arc<Link>> {
+    async fn connect(&self, alias: &str, prompter: &Arc<dyn Prompter>) -> Result<Arc<Link>> {
         let slot = self.slot(alias);
         let mut slot = slot.lock().await;
         if let Some(link) = live(&slot) {
@@ -124,7 +165,7 @@ impl Workspace {
         }
         let route = route(&self.config()?, alias)?;
         let link = Arc::new(Link {
-            connection: Connection::open(route, &self.host_keys, &self.prompter).await?,
+            connection: Connection::open(route, &self.host_keys, prompter).await?,
             engine: Engine::default(),
         });
         *slot = Arc::downgrade(&link);

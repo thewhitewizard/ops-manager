@@ -1,0 +1,163 @@
+//! Variables in saved scripts, written `{name}`.
+
+use std::collections::HashMap;
+
+/// A piece of a script, with the quotes surrounding it.
+enum Piece<'a> {
+    Text(&'a str),
+    Variable { name: &'a str, quotes: Quotes },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Quotes {
+    None,
+    Single,
+    Double,
+}
+
+/// Names of the variables of a script, in order of appearance.
+pub fn variables(script: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for piece in split(script) {
+        if let Piece::Variable { name, .. } = piece
+            && !names.iter().any(|known| known == name)
+        {
+            names.push(name.to_owned());
+        }
+    }
+    names
+}
+
+/// Replaces variables by their values. A value always reaches the program as
+/// the text that was typed, whatever characters it contains; variables without
+/// a value are left as they are.
+pub fn render(script: &str, values: &HashMap<String, String>) -> String {
+    split(script)
+        .into_iter()
+        .map(|piece| match piece {
+            Piece::Text(text) => text.to_owned(),
+            Piece::Variable { name, quotes } => values
+                .get(name)
+                .map_or_else(|| format!("{{{name}}}"), |value| quote(value, quotes)),
+        })
+        .collect()
+}
+
+fn split(script: &str) -> Vec<Piece<'_>> {
+    let mut pieces = Vec::new();
+    let mut quotes = Quotes::None;
+    let mut text_start = 0;
+    let mut previous = None;
+    let mut characters = script.char_indices();
+    while let Some((index, character)) = characters.next() {
+        match (character, quotes) {
+            ('\\', Quotes::None | Quotes::Double) => {
+                previous = characters.next().map(|(_, escaped)| escaped);
+                continue;
+            }
+            ('\'', Quotes::None) => quotes = Quotes::Single,
+            ('"', Quotes::None) => quotes = Quotes::Double,
+            ('\'', Quotes::Single) | ('"', Quotes::Double) => quotes = Quotes::None,
+            // `${name}` belongs to the shell and `{{name}}` to Docker.
+            ('{', _) if !matches!(previous, Some('$' | '{')) => {
+                if let Some(name) = variable_at(&script[index..]) {
+                    pieces.push(Piece::Text(&script[text_start..index]));
+                    pieces.push(Piece::Variable { name, quotes });
+                    text_start = index + name.len() + 2;
+                    // Names are ASCII: skip the rest of it and the brace.
+                    characters.nth(name.len());
+                    previous = Some('}');
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        previous = Some(character);
+    }
+    pieces.push(Piece::Text(&script[text_start..]));
+    pieces
+}
+
+/// The name when `text` starts with `{name}`.
+fn variable_at(text: &str) -> Option<&str> {
+    let (name, _) = text.strip_prefix('{')?.split_once('}')?;
+    let valid = name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    valid.then_some(name)
+}
+
+fn quote(value: &str, quotes: Quotes) -> String {
+    match quotes {
+        Quotes::Single => value.replace('\'', r"'\''"),
+        Quotes::Double => {
+            let mut quoted = String::with_capacity(value.len());
+            for character in value.chars() {
+                if matches!(character, '"' | '\\' | '$' | '`') {
+                    quoted.push('\\');
+                }
+                quoted.push(character);
+            }
+            quoted
+        }
+        Quotes::None => {
+            let plain = !value.is_empty()
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_./:@%+=,".contains(&b));
+            if plain {
+                value.to_owned()
+            } else {
+                format!("'{}'", value.replace('\'', r"'\''"))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rendered(script: &str, value: &str) -> String {
+        render(script, &HashMap::from([("x".to_owned(), value.to_owned())]))
+    }
+
+    #[test]
+    fn lists_variables_once_in_order() {
+        let script = "cd /opt/{project} && docker compose logs {service} # {project}";
+        assert_eq!(variables(script), ["project", "service"]);
+    }
+
+    #[test]
+    fn leaves_the_braces_of_other_languages_alone() {
+        for script in [
+            "echo ${HOME}",
+            "docker ps --format '{{json .ID}} {{ID}}'",
+            "awk '{ print $1 }'",
+            "mv a.{txt,md} b",
+            "find . -exec ls {} +",
+            r"echo \{x}",
+            "echo é{",
+        ] {
+            assert!(variables(script).is_empty(), "{script}");
+            assert_eq!(rendered(script, "v"), script);
+        }
+    }
+
+    #[test]
+    fn values_stay_a_single_word() {
+        assert_eq!(rendered("cd /opt/{x}", "book-shop"), "cd /opt/book-shop");
+        assert_eq!(rendered("cd /opt/{x}", "a b; ls"), "cd /opt/'a b; ls'");
+        assert_eq!(rendered("echo {x}", ""), "echo ''");
+        assert_eq!(rendered("echo {x}", "it's"), r"echo 'it'\''s'");
+        assert_eq!(rendered("echo '{x}'", "it's $1"), r"echo 'it'\''s $1'");
+        assert_eq!(rendered(r#"echo "{x}""#, r#"$a"b"#), r#"echo "\$a\"b""#);
+        assert_eq!(rendered("é{x}{x}é", "1"), "é11é");
+    }
+
+    #[test]
+    fn keeps_variables_without_a_value() {
+        assert_eq!(rendered("{x} {y}", "1"), "1 {y}");
+    }
+}

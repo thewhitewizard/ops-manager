@@ -19,6 +19,11 @@ connection and never opens one.
 The core asks questions (unknown host key, passphrase, password) through the `Prompter` trait and
 delivers output through the `Screen` trait. The desktop shell implements both.
 
+Disk space comes from `df`, without the `overlay` mounts: there is one for each container and they all
+report the disk below. What Docker stores comes from `docker system df`, asked every 15 minutes at
+most because the server has to measure its volumes. Shared layers can make it exceed the used
+space; the interface then scales it down.
+
 ### Output flow
 
 1. Everything already received from the server is merged into one message, so a busy program costs

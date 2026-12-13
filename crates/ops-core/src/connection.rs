@@ -5,11 +5,11 @@ use std::{
 };
 
 use russh::{
-    Channel, ChannelMsg,
+    Channel, ChannelMsg, ChannelWriteHalf,
     client::{self, Handle, Msg},
     keys::{HashAlg, PublicKeyOrCertificate},
 };
-use tokio::{net::TcpStream, sync::Notify, time::timeout};
+use tokio::{net::TcpStream, runtime, sync::Notify, time::timeout};
 
 use crate::{
     Error, HostKeyQuestion, HostKeyStore, Prompter, Result, auth,
@@ -154,12 +154,14 @@ impl Connection {
         command: &str,
         mut output: impl FnMut(Stream, &[u8]),
     ) -> Result<Option<u32>> {
-        let mut channel = self.open_channel().await?;
+        let channel = self.open_channel().await?;
         channel.exec(true, command).await?;
         // Nothing to read: programs waiting for input end instead of hanging.
         channel.eof().await?;
+        let (mut reader, writer) = channel.split();
+        let _closing = CloseOnDrop(Some(writer));
         let mut status = None;
-        while let Some(message) = channel.wait().await {
+        while let Some(message) = reader.wait().await {
             match message {
                 ChannelMsg::Data { data } => output(Stream::Out, &data),
                 ChannelMsg::ExtendedData { data, .. } => output(Stream::Error, &data),
@@ -168,6 +170,18 @@ impl Connection {
             }
         }
         Ok(status)
+    }
+}
+
+/// Closes a channel when its command is abandoned: the host would go on sending
+/// its output otherwise.
+struct CloseOnDrop(Option<ChannelWriteHalf<Msg>>);
+
+impl Drop for CloseOnDrop {
+    fn drop(&mut self) {
+        if let (Some(writer), Ok(runtime)) = (self.0.take(), runtime::Handle::try_current()) {
+            runtime.spawn(async move { writer.close().await });
+        }
     }
 }
 

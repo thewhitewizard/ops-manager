@@ -1,0 +1,166 @@
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError, Weak,
+        atomic::{AtomicU32, Ordering},
+    },
+};
+
+use crate::{
+    Error, HostKeyStore, Prompter, Result,
+    connection::Connection,
+    docker::{Container, ContainerId, Engine},
+    shell::{Screen, Shell, Size},
+    ssh_config::{HostSettings, LocalUser, SshConfig},
+};
+
+pub type ShellId = u32;
+
+/// What to run in a new terminal.
+#[derive(Debug, Clone)]
+pub enum Program {
+    LoginShell,
+    ContainerLogs(ContainerId),
+    ContainerShell(ContainerId),
+}
+
+/// Hosts, their connections and the shells open on them.
+///
+/// Each host has at most one connection: opened by its first shell, shared by
+/// the next ones, and closed with the last.
+pub struct Workspace {
+    config_path: PathBuf,
+    host_keys: HostKeyStore,
+    prompter: Arc<dyn Prompter>,
+    hosts: Mutex<HashMap<String, Arc<Slot>>>,
+    shells: Mutex<HashMap<ShellId, OpenShell>>,
+    next_shell: AtomicU32,
+}
+
+/// Where a host's connection is found while shells keep it alive. The lock is
+/// held while connecting, so shells opened together share one connection.
+type Slot = tokio::sync::Mutex<Weak<Link>>;
+
+struct Link {
+    connection: Connection,
+    engine: Engine,
+}
+
+struct OpenShell {
+    shell: Shell,
+    _link: Arc<Link>,
+}
+
+impl Workspace {
+    pub fn new(config_path: PathBuf, host_keys: HostKeyStore, prompter: Arc<dyn Prompter>) -> Self {
+        Self {
+            config_path,
+            host_keys,
+            prompter,
+            hosts: Mutex::default(),
+            shells: Mutex::default(),
+            next_shell: AtomicU32::new(1),
+        }
+    }
+
+    /// Reads the SSH configuration afresh, so edits apply to the next shell.
+    pub fn config(&self) -> Result<SshConfig> {
+        SshConfig::load(&self.config_path, LocalUser::current())
+    }
+
+    pub async fn open_shell(
+        &self,
+        alias: &str,
+        program: Program,
+        size: Size,
+        screen: impl Screen,
+    ) -> Result<ShellId> {
+        let link = self.connect(alias).await?;
+        let command = match &program {
+            Program::LoginShell => None,
+            Program::ContainerLogs(id) => Some(link.engine.logs(&link.connection, id).await?),
+            Program::ContainerShell(id) => Some(link.engine.shell(&link.connection, id).await?),
+        };
+        let channel = link.connection.open_channel().await?;
+        let shell = Shell::start(channel, command.as_deref(), size, screen).await?;
+        let id = self.next_shell.fetch_add(1, Ordering::Relaxed);
+        lock(&self.shells).insert(id, OpenShell { shell, _link: link });
+        Ok(id)
+    }
+
+    pub fn write(&self, id: ShellId, bytes: Vec<u8>) {
+        self.with_shell(id, |shell| shell.write(bytes));
+    }
+
+    pub fn resize(&self, id: ShellId, size: Size) {
+        self.with_shell(id, |shell| shell.resize(size));
+    }
+
+    /// Reports output the terminal has finished rendering.
+    pub fn rendered(&self, id: ShellId, bytes: usize) {
+        self.with_shell(id, |shell| shell.rendered(bytes));
+    }
+
+    /// Ends a shell, and the connection with it if it was the last one.
+    pub fn close_shell(&self, id: ShellId) {
+        // Bound first so the shell is dropped once the lock is released.
+        let closed = lock(&self.shells).remove(&id);
+        drop(closed);
+    }
+
+    /// Lists containers over the existing connection; never opens one.
+    pub async fn containers(&self, alias: &str) -> Result<Vec<Container>> {
+        let link = live(&*self.slot(alias).lock().await)
+            .ok_or_else(|| Error::NotConnected(alias.to_owned()))?;
+        link.engine.containers(&link.connection).await
+    }
+
+    async fn connect(&self, alias: &str) -> Result<Arc<Link>> {
+        let slot = self.slot(alias);
+        let mut slot = slot.lock().await;
+        if let Some(link) = live(&slot) {
+            return Ok(link);
+        }
+        let route = route(&self.config()?, alias)?;
+        let link = Arc::new(Link {
+            connection: Connection::open(route, &self.host_keys, &self.prompter).await?,
+            engine: Engine::default(),
+        });
+        *slot = Arc::downgrade(&link);
+        Ok(link)
+    }
+
+    fn slot(&self, alias: &str) -> Arc<Slot> {
+        lock(&self.hosts)
+            .entry(alias.to_owned())
+            .or_default()
+            .clone()
+    }
+
+    fn with_shell(&self, id: ShellId, action: impl FnOnce(&Shell)) {
+        if let Some(open) = lock(&self.shells).get(&id) {
+            action(&open.shell);
+        }
+    }
+}
+
+fn live(link: &Weak<Link>) -> Option<Arc<Link>> {
+    link.upgrade().filter(|link| !link.connection.is_closed())
+}
+
+/// The hosts to go through, ending with `alias` itself.
+fn route(config: &SshConfig, alias: &str) -> Result<Vec<HostSettings>> {
+    let target = config.resolve(alias)?;
+    let mut route = target
+        .proxy_jump
+        .iter()
+        .map(|hop| config.resolve_jump(hop))
+        .collect::<Result<Vec<_>>>()?;
+    route.push(target);
+    Ok(route)
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}

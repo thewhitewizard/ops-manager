@@ -1,0 +1,204 @@
+use std::{sync::Arc, time::Duration};
+
+use russh::{
+    Channel, ChannelMsg,
+    client::{self, Handle, Msg},
+    keys::{HashAlg, PublicKeyOrCertificate},
+};
+use tokio::{net::TcpStream, sync::Notify, time::timeout};
+
+use crate::{
+    Error, HostKeyQuestion, HostKeyStore, Prompter, Result, auth,
+    host_keys::Verdict,
+    ssh_config::{HostSettings, UnknownHostKey},
+};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(12);
+const EXEC_TIMEOUT: Duration = Duration::from_secs(20);
+const MISSED_KEEPALIVES: usize = 3;
+
+/// Collected result of a command that ran without a terminal.
+#[derive(Debug)]
+pub(crate) struct Output {
+    pub status: Option<u32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// An authenticated SSH connection; shells and commands are channels on it.
+/// Dropping it disconnects.
+pub(crate) struct Connection {
+    handle: Handle<ClientHandler>,
+    /// The hop this connection is tunnelled through, kept open with it.
+    _via: Option<Box<Connection>>,
+}
+
+impl Connection {
+    /// Connects to the last host of `route`, tunnelling through the others.
+    pub async fn open(
+        route: Vec<HostSettings>,
+        host_keys: &HostKeyStore,
+        prompter: &Arc<dyn Prompter>,
+    ) -> Result<Self> {
+        let mut via: Option<Box<Connection>> = None;
+        for settings in route {
+            let next = Self::hop(&settings, via.take(), host_keys, prompter).await?;
+            via = Some(Box::new(next));
+        }
+        via.map(|connection| *connection).ok_or(Error::Cancelled)
+    }
+
+    async fn hop(
+        settings: &HostSettings,
+        via: Option<Box<Connection>>,
+        host_keys: &HostKeyStore,
+        prompter: &Arc<dyn Prompter>,
+    ) -> Result<Self> {
+        let config = Arc::new(client::Config {
+            keepalive_interval: Some(settings.keepalive),
+            keepalive_max: MISSED_KEEPALIVES,
+            nodelay: true,
+            ..Default::default()
+        });
+        let key_received = Arc::new(Notify::new());
+        let handler = ClientHandler {
+            settings: settings.clone(),
+            host_keys: host_keys.clone(),
+            prompter: prompter.clone(),
+            key_received: key_received.clone(),
+        };
+        let handshake = async {
+            match &via {
+                Some(hop) => {
+                    let tunnel = hop
+                        .handle
+                        .channel_open_direct_tcpip(
+                            &settings.hostname,
+                            settings.port.into(),
+                            "127.0.0.1",
+                            0,
+                        )
+                        .await?;
+                    client::connect_stream(config, tunnel.into_stream(), handler).await
+                }
+                None => {
+                    let address = (settings.hostname.as_str(), settings.port);
+                    let stream = TcpStream::connect(address)
+                        .await
+                        .map_err(|error| unreachable(settings, error))?;
+                    let _ = stream.set_nodelay(true);
+                    client::connect_stream(config, stream, handler).await
+                }
+            }
+        };
+        // The deadline covers the network only: once the server has shown its
+        // key, the user may take any time to answer.
+        let stalled = async {
+            if timeout(CONNECT_TIMEOUT, key_received.notified())
+                .await
+                .is_ok()
+            {
+                std::future::pending::<()>().await;
+            }
+        };
+        let mut handle = tokio::select! {
+            result = handshake => result?,
+            () = stalled => return Err(unreachable(settings, "no answer")),
+        };
+        auth::authenticate(&mut handle, settings, prompter.as_ref()).await?;
+        Ok(Self { handle, _via: via })
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.handle.is_closed()
+    }
+
+    pub async fn open_channel(&self) -> Result<Channel<Msg>> {
+        Ok(self.handle.channel_open_session().await?)
+    }
+
+    pub async fn exec(&self, command: &str) -> Result<Output> {
+        let run = async {
+            let mut channel = self.open_channel().await?;
+            channel.exec(true, command).await?;
+            let (mut stdout, mut stderr, mut status) = (Vec::new(), Vec::new(), None);
+            while let Some(message) = channel.wait().await {
+                match message {
+                    ChannelMsg::Data { data } => stdout.extend_from_slice(&data),
+                    ChannelMsg::ExtendedData { data, .. } => stderr.extend_from_slice(&data),
+                    ChannelMsg::ExitStatus { exit_status } => status = Some(exit_status),
+                    _ => {}
+                }
+            }
+            Ok(Output {
+                status,
+                stdout: String::from_utf8_lossy(&stdout).into_owned(),
+                stderr: String::from_utf8_lossy(&stderr).into_owned(),
+            })
+        };
+        timeout(EXEC_TIMEOUT, run)
+            .await
+            .map_err(|_| Error::Timeout)?
+    }
+}
+
+fn unreachable(settings: &HostSettings, reason: impl ToString) -> Error {
+    Error::Unreachable {
+        target: format!("{}:{}", settings.hostname, settings.port),
+        reason: reason.to_string(),
+    }
+}
+
+struct ClientHandler {
+    settings: HostSettings,
+    host_keys: HostKeyStore,
+    prompter: Arc<dyn Prompter>,
+    key_received: Arc<Notify>,
+}
+
+impl client::Handler for ClientHandler {
+    type Error = Error;
+
+    async fn check_server_key(&mut self, presented: &PublicKeyOrCertificate) -> Result<bool> {
+        self.key_received.notify_one();
+        let HostSettings {
+            alias,
+            hostname,
+            port,
+            ..
+        } = &self.settings;
+        let PublicKeyOrCertificate::PublicKey { key, .. } = presented else {
+            return Err(Error::UnsupportedOption {
+                host: alias.clone(),
+                option: "Host certificate authentication",
+            });
+        };
+        match self.host_keys.check(hostname, *port, key)? {
+            Verdict::Trusted => return Ok(true),
+            Verdict::Changed(file) => {
+                return Err(Error::HostKeyChanged {
+                    host: alias.clone(),
+                    file: file.display().to_string(),
+                });
+            }
+            Verdict::Unknown => {}
+        }
+        let trusted = match self.settings.unknown_host_key {
+            UnknownHostKey::Accept => true,
+            UnknownHostKey::Reject => false,
+            UnknownHostKey::Ask => {
+                let question = HostKeyQuestion {
+                    host: alias.clone(),
+                    algorithm: key.algorithm().to_string(),
+                    fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
+                };
+                self.prompter.trust_host_key(question).await
+            }
+        };
+        if !trusted {
+            return Err(Error::HostKeyRejected(alias.clone()));
+        }
+        self.host_keys.remember(hostname, *port, key)?;
+        Ok(true)
+    }
+}

@@ -24,6 +24,16 @@ report the disk below. What Docker stores comes from `docker system df`, asked e
 most because the server has to measure its volumes. Shared layers can make it exceed the used
 space; the interface then scales it down.
 
+### tmux windows
+
+The Sessions view needs nothing but `tmux` on the host. Clients of a tmux session all show the same
+window, so each terminal opens a session of its own, linked to the original one and named
+`ops-manager-…`. It has `destroy-unattached`: tmux deletes it when the terminal goes away, and the
+windows stay. These sessions are left out of the list.
+
+A host without tmux is not an error: the list is then `None`, and the interface tells how to install
+it.
+
 ### Output flow
 
 1. Everything already received from the server is merged into one message, so a busy program costs

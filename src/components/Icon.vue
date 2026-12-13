@@ -10,6 +10,7 @@ const SHAPES = {
   plus: "M8 3.5v9M3.5 8h9",
   refresh: "M13 8a5 5 0 1 1-1.6-3.7M13 2.5v2.8h-2.8",
   search: "M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.3 10.3l3.2 3.2",
+  session: "M2.5 3.5h11v9h-11zM2.5 10.5h11M5 10.5v2",
   shell: "M3.5 4.5L7 8l-3.5 3.5M8.5 11.5h4",
   sidebar: "M2.5 3.5h11v9h-11zM6.5 3.5v9",
   splitDown: "M2.5 3h11v10h-11zM2.5 8h11",

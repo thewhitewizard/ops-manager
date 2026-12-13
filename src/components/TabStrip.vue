@@ -13,6 +13,13 @@ import {
 import Icon from "./Icon.vue";
 import IconButton from "./IconButton.vue";
 
+const ICONS = {
+  loginShell: "shell",
+  containerLogs: "logs",
+  containerShell: "containers",
+  tmuxWindow: "session",
+} as const;
+
 const DRAG_THRESHOLD = 5;
 const strip = ref<HTMLElement>();
 
@@ -89,14 +96,7 @@ function scroll(event: WheelEvent) {
       @mousedown.prevent
       @auxclick.middle="closeTab(tab.id)"
     >
-      <Icon
-        class="kind"
-        :name="
-          { loginShell: 'shell', containerLogs: 'logs', containerShell: 'containers' }[
-            pane.program.type
-          ] as 'shell' | 'logs' | 'containers'
-        "
-      />
+      <Icon class="kind" :name="ICONS[pane.program.type]" />
       <span class="truncate">{{ label }}</span>
       <span v-if="others" class="others">+{{ others }}</span>
       <IconButton

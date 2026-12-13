@@ -1,5 +1,6 @@
 import { computed, reactive } from "vue";
-import type { ListedCommand, Routine, SavedCommand } from "../ipc";
+import type { ListedCommand, Routine, SavedCommand, TmuxWindow } from "../ipc";
+import type { SessionGroup } from "../model/sessions";
 import { currentQuestion } from "./questions";
 import type { Target } from "./workspace";
 
@@ -13,7 +14,10 @@ export type Dialog =
   /** Asks for what a command needs before running or scheduling it. */
   | { type: "prepareCommand"; command: ListedCommand; purpose: Target | "schedule" }
   | { type: "editRoutine"; routine: Routine }
-  | { type: "results"; routine: number };
+  | { type: "results"; routine: number }
+  /** Creates a session too, unless one is given. */
+  | { type: "newWindow"; alias: string; session?: SessionGroup }
+  | { type: "closeWindow"; alias: string; window: TmuxWindow };
 
 /** Transient interface state: what is open on top of the workspace. */
 export const overlay = reactive({

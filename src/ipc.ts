@@ -45,10 +45,36 @@ export interface DockerUsage {
   buildCache: Stored;
 }
 
+export interface WindowRef {
+  session: number;
+  window: number;
+}
+
+/** A tmux window: it goes on when nobody looks at it. */
+export interface TmuxWindow extends WindowRef {
+  sessionName: string;
+  name: string;
+  /** Program in the foreground. */
+  command: string;
+  folder: string;
+  /** Whether the program is over and its window kept. */
+  dead: boolean;
+  /** What `cproj` runs in it: "server", "conversation", or nothing. */
+  kind: string;
+}
+
+export interface NewWindow {
+  /** Null to create a session too. */
+  session: number | null;
+  name: string;
+  folder: string;
+}
+
 export type Program =
   | { type: "loginShell" }
   | { type: "containerLogs"; container: string }
-  | { type: "containerShell"; container: string };
+  | { type: "containerShell"; container: string }
+  | ({ type: "tmuxWindow" } & WindowRef);
 
 export type Exit = { type: "finished"; code: number | null } | { type: "lost" };
 
@@ -176,6 +202,19 @@ export function listDisks(alias: string): Promise<Disk[]> {
 /** Slow on hosts with large volumes. */
 export function dockerUsage(alias: string): Promise<DockerUsage> {
   return invoke("docker_usage", { alias });
+}
+
+/** Resolves to null when tmux is not installed. */
+export function listWindows(alias: string): Promise<TmuxWindow[] | null> {
+  return invoke("list_windows", { alias });
+}
+
+export function createWindow(alias: string, window: NewWindow): Promise<WindowRef> {
+  return invoke("create_window", { alias, window });
+}
+
+export function closeWindow(alias: string, at: WindowRef): Promise<void> {
+  return invoke("close_window", { alias, at });
 }
 
 export function answerQuestion(id: number, reply: Reply): Promise<void> {

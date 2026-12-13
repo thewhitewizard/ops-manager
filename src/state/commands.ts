@@ -69,7 +69,7 @@ export function lastValue(alias: string, variable: string): string {
 
 /** Likely values of a variable: the last ones, then what runs on the host. */
 export function suggestValues(alias: string, variable: string): string[] {
-  const { containers } = containersOf(alias);
+  const containers = containersOf(alias).value;
   const running: Record<string, string[]> = {
     project: containers.map((container) => container.project),
     service: containers.map((container) => container.service),

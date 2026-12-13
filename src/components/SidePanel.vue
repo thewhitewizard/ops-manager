@@ -5,9 +5,11 @@ import CommandList from "./CommandList.vue";
 import ContainerList from "./ContainerList.vue";
 import ResizeHandle from "./ResizeHandle.vue";
 import RoutineList from "./RoutineList.vue";
+import SessionList from "./SessionList.vue";
 
 const VIEWS = [
   ["containers", "Containers"],
+  ["sessions", "Sessions"],
   ["commands", "Commands"],
   ["routines", "Routines"],
 ] as const;
@@ -18,7 +20,7 @@ const VIEWS = [
     <ResizeHandle
       v-model="preferences.panelWidth"
       edge="left"
-      :min="260"
+      :min="280"
       :max="560"
       label="Resize side panel"
     />
@@ -36,8 +38,15 @@ const VIEWS = [
     </nav>
     <CommandList v-if="preferences.panel === 'commands'" />
     <RoutineList v-else-if="preferences.panel === 'routines'" />
-    <ContainerList v-else-if="activePane" :alias="activePane.alias" :status="activePane.status" />
-    <p v-else class="none">Open a shell to see the containers of its host.</p>
+    <p v-else-if="!activePane" class="none">
+      Open a shell to see the {{ preferences.panel }} of its host.
+    </p>
+    <SessionList
+      v-else-if="preferences.panel === 'sessions'"
+      :alias="activePane.alias"
+      :status="activePane.status"
+    />
+    <ContainerList v-else :alias="activePane.alias" :status="activePane.status" />
   </aside>
 </template>
 
@@ -54,13 +63,12 @@ const VIEWS = [
 nav {
   display: flex;
   flex: none;
-  gap: 2px;
-  padding: 7px 6px 3px;
+  padding: 7px 9px 3px;
 }
 
 nav button {
   height: 26px;
-  padding: 0 8px;
+  padding: 0 5px;
   border-radius: var(--radius);
   color: var(--text-faint);
 }

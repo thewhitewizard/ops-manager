@@ -1,5 +1,5 @@
 import { computed, reactive } from "vue";
-import type { Container, Program } from "../ipc";
+import type { Container, Program, WindowRef } from "../ipc";
 import {
   neighbour,
   panesOf,
@@ -18,7 +18,7 @@ export interface Pane {
   id: number;
   alias: string;
   program: Program;
-  /** Container name for container programs, host name otherwise. */
+  /** Name of the container or of the tmux window, host name otherwise. */
   title: string;
   status: PaneStatus;
   /** Scripts to type in the shell as soon as it is ready. */
@@ -70,6 +70,25 @@ export function openContainer(
 ) {
   const program: Program = { type, container: container.id };
   open({ alias, title: container.name, program }, placement);
+}
+
+/** Opens a tmux window, or goes back to the terminal already showing it. */
+export function openWindow(alias: string, at: WindowRef, title: string, placement?: Placement) {
+  const { session, window } = at;
+  const shown = panes.value.find(
+    ({ alias: host, program, status }) =>
+      host === alias &&
+      program.type === "tmuxWindow" &&
+      program.window === window &&
+      status !== "ended",
+  );
+  if (shown && !placement) {
+    const tab = state.tabs.find(({ layout }) => panesOf(layout).includes(shown.id))!;
+    state.activeTab = tab.id;
+    tab.activePane = shown.id;
+    return;
+  }
+  open({ alias, title, program: { type: "tmuxWindow", session, window } }, placement ?? "tab");
 }
 
 /** Types a script in the active shell, or in a new one. */

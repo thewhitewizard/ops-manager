@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { computed } from "vue";
 import {
   diskOf,
   formatSize,
@@ -14,6 +14,7 @@ import { refreshStorage, storageOf } from "../state/disks";
 import { preferences } from "../state/preferences";
 import DiskBar from "./DiskBar.vue";
 import Icon from "./Icon.vue";
+import { usePolling } from "./polling";
 
 const CHECK_MS = 5000;
 const LABELS: Record<Part, string> = {
@@ -46,19 +47,10 @@ const partsOf = (disk: Disk) =>
   segmentsOf(disk, disk === dockerDisk.value ? storage.value?.docker : undefined);
 
 function refresh() {
-  if (props.connected && document.visibilityState === "visible") refreshStorage(props.alias);
+  if (props.connected) refreshStorage(props.alias);
 }
 
-let timer = 0;
-onMounted(() => {
-  timer = window.setInterval(refresh, CHECK_MS);
-  document.addEventListener("visibilitychange", refresh);
-});
-onBeforeUnmount(() => {
-  clearInterval(timer);
-  document.removeEventListener("visibilitychange", refresh);
-});
-watch(() => [props.alias, props.connected], refresh, { immediate: true });
+usePolling(() => [props.alias, props.connected], refresh, CHECK_MS);
 </script>
 
 <template>

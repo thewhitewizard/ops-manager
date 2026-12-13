@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { computed } from "vue";
 import type { Container } from "../ipc";
 import { groupContainers, healthOf, publishedPorts, shortStatus } from "../model/containers";
 import { containersOf, refreshContainers } from "../state/containers";
@@ -8,6 +8,7 @@ import { openMenu } from "../state/interface";
 import { openContainer, type PaneStatus } from "../state/workspace";
 import DiskUsage from "./DiskUsage.vue";
 import IconButton from "./IconButton.vue";
+import { usePolling } from "./polling";
 
 const REFRESH_MS = 5000;
 
@@ -15,7 +16,7 @@ const props = defineProps<{ alias: string; status: PaneStatus }>();
 
 const connected = computed(() => props.status === "open");
 const list = computed(() => containersOf(props.alias));
-const groups = computed(() => groupContainers(list.value.containers));
+const groups = computed(() => groupContainers(list.value.value));
 const waiting = computed(
   () =>
     ({
@@ -25,12 +26,11 @@ const waiting = computed(
     })[props.status],
 );
 const running = computed(
-  () => list.value.containers.filter((container) => container.state === "running").length,
+  () => list.value.value.filter((container) => container.state === "running").length,
 );
 
 function refresh() {
-  if (connected.value && document.visibilityState === "visible")
-    void refreshContainers(props.alias);
+  if (connected.value) void refreshContainers(props.alias);
 }
 
 function refreshAll() {
@@ -38,16 +38,7 @@ function refreshAll() {
   if (connected.value) refreshStorage(props.alias, true);
 }
 
-let timer = 0;
-onMounted(() => {
-  timer = window.setInterval(refresh, REFRESH_MS);
-  document.addEventListener("visibilitychange", refresh);
-});
-onBeforeUnmount(() => {
-  clearInterval(timer);
-  document.removeEventListener("visibilitychange", refresh);
-});
-watch(() => [props.alias, connected.value], refresh, { immediate: true });
+usePolling(() => [props.alias, connected.value], refresh, REFRESH_MS);
 
 function showMenu(event: MouseEvent, container: Container) {
   const { alias } = props;
@@ -74,8 +65,8 @@ function showMenu(event: MouseEvent, container: Container) {
   <div class="containers">
     <div class="toolbar">
       <span>
-        <template v-if="list.containers.length">
-          {{ running }} of {{ list.containers.length }} running
+        <template v-if="list.value.length">
+          {{ running }} of {{ list.value.length }} running
         </template>
       </span>
       <IconButton
@@ -91,7 +82,7 @@ function showMenu(event: MouseEvent, container: Container) {
     <p v-else-if="!list.loaded" class="note">
       {{ waiting }}
     </p>
-    <p v-else-if="!list.containers.length" class="note">No containers on {{ alias }}.</p>
+    <p v-else-if="!list.value.length" class="note">No containers on {{ alias }}.</p>
 
     <div class="groups" :class="{ stale: !connected || list.error }">
       <section v-for="group in groups" :key="group.project ?? ''">

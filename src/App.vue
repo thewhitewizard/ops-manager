@@ -8,6 +8,8 @@ import PaneArea from "./components/PaneArea.vue";
 import PrepareCommand from "./components/PrepareCommand.vue";
 import QuestionDialog from "./components/QuestionDialog.vue";
 import RoutineEditor from "./components/RoutineEditor.vue";
+import CloseWindow from "./components/CloseWindow.vue";
+import NewWindow from "./components/NewWindow.vue";
 import RoutineResults from "./components/RoutineResults.vue";
 import SidePanel from "./components/SidePanel.vue";
 import TopBar from "./components/TopBar.vue";
@@ -46,6 +48,16 @@ import { tabs } from "./state/workspace";
       <RoutineEditor
         v-else-if="overlay.dialog.type === 'editRoutine'"
         :routine="overlay.dialog.routine"
+      />
+      <NewWindow
+        v-else-if="overlay.dialog.type === 'newWindow'"
+        :alias="overlay.dialog.alias"
+        :session="overlay.dialog.session"
+      />
+      <CloseWindow
+        v-else-if="overlay.dialog.type === 'closeWindow'"
+        :alias="overlay.dialog.alias"
+        :window="overlay.dialog.window"
       />
       <RoutineResults v-else :routine="overlay.dialog.routine" />
     </template>

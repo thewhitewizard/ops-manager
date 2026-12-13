@@ -6,14 +6,18 @@ use std::{
 };
 
 use russh::{
-    Channel, ChannelId, ChannelMsg, ChannelWriteHalf, MethodKind, MethodSet, Pty,
+    Channel, ChannelId, ChannelMsg, ChannelOpenFailure, ChannelWriteHalf, MethodKind, MethodSet,
+    Pty,
     server::{self, Auth, ChannelOpenHandle, Msg, Session, VerifiedPublicKey},
 };
-use tokio::sync::mpsc;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    sync::mpsc,
+};
 
 use crate::{
     Login, Options, ShellMode, disk,
-    docker::{self, Reply},
+    docker::{self, Docker, Reply},
     pty,
     tmux::Tmux,
 };
@@ -23,6 +27,7 @@ const FLOOD_CHUNK: usize = 32 * 1024;
 
 pub struct Server {
     options: Options,
+    docker: Arc<Mutex<Docker>>,
     tmux: Arc<Mutex<Tmux>>,
 }
 
@@ -30,6 +35,7 @@ impl Server {
     pub fn new(options: Options) -> Self {
         Self {
             options,
+            docker: Arc::default(),
             tmux: Arc::default(),
         }
     }
@@ -41,6 +47,7 @@ impl server::Server for Server {
     fn new_client(&mut self, _: Option<SocketAddr>) -> Client {
         Client {
             options: self.options.clone(),
+            docker: self.docker.clone(),
             tmux: self.tmux.clone(),
             channels: HashMap::new(),
             terminals: HashMap::new(),
@@ -56,12 +63,18 @@ struct Terminal {
 
 pub struct Client {
     options: Options,
+    docker: Arc<Mutex<Docker>>,
     tmux: Arc<Mutex<Tmux>>,
     channels: HashMap<ChannelId, Channel<Msg>>,
     terminals: HashMap<ChannelId, Terminal>,
 }
 
 impl Client {
+    fn ask_docker(&self, command: &str) -> Option<Reply> {
+        let mut docker = self.docker.lock().unwrap_or_else(PoisonError::into_inner);
+        docker.answer(command, self.options.docker_needs_sudo)
+    }
+
     fn ask_tmux(&self, command: &str) -> Option<Reply> {
         let mut tmux = self.tmux.lock().unwrap_or_else(PoisonError::into_inner);
         let answer = tmux.answer(command)?;
@@ -145,13 +158,21 @@ impl server::Handler for Client {
         reply: ChannelOpenHandle,
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
-        let port = port.try_into().unwrap_or(0);
-        if let Ok(mut target) = tokio::net::TcpStream::connect((host, port)).await {
+        if let Some(name) = docker::service_at(host, port) {
             reply.accept().await;
-            tokio::spawn(async move {
-                let mut tunnel = channel.into_stream();
-                let _ = tokio::io::copy_bidirectional(&mut tunnel, &mut target).await;
-            });
+            tokio::spawn(greet(channel, name));
+            return Ok(());
+        }
+        let port = port.try_into().unwrap_or(0);
+        match tokio::net::TcpStream::connect((host, port)).await {
+            Ok(mut target) => {
+                reply.accept().await;
+                tokio::spawn(async move {
+                    let mut tunnel = channel.into_stream();
+                    let _ = tokio::io::copy_bidirectional(&mut tunnel, &mut target).await;
+                });
+            }
+            Err(_) => reply.reject(ChannelOpenFailure::ConnectFailed).await,
         }
         Ok(())
     }
@@ -204,7 +225,8 @@ impl server::Handler for Client {
     ) -> Result<(), Self::Error> {
         session.channel_success(id)?;
         let command = String::from_utf8_lossy(command).into_owned();
-        let answer = docker::answer(&command, self.options.docker_needs_sudo)
+        let answer = self
+            .ask_docker(&command)
             .or_else(|| disk::answer(&command))
             .or_else(|| self.ask_tmux(&command));
         if answer.is_none()
@@ -255,6 +277,22 @@ async fn respond(channel: Channel<Msg>, reply: Reply) {
         Reply::Shell => 0,
     };
     finish(&writer, status).await;
+}
+
+/// Answers one HTTP request with the name of the container.
+async fn greet(channel: Channel<Msg>, name: &str) {
+    let mut stream = channel.into_stream();
+    if !matches!(stream.read(&mut [0; 4096]).await, Ok(1..)) {
+        return;
+    }
+    let page = format!("<!doctype html><title>{name}</title><h1>{name}</h1>");
+    let answer = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
+         Connection: close\r\n\r\n{page}",
+        page.len()
+    );
+    let _ = stream.write_all(answer.as_bytes()).await;
+    let _ = stream.shutdown().await;
 }
 
 async fn print_logs(writer: &ChannelWriteHalf<Msg>, name: &str) {

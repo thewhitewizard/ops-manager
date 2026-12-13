@@ -1,5 +1,7 @@
 //! Just enough of the Docker command line to answer Ops Manager.
 
+use std::collections::HashMap;
+
 use serde_json::json;
 
 pub enum Reply {
@@ -83,6 +85,14 @@ const CONTAINERS: &[Fixture] = &[
         status: "Exited (137) 4 days ago",
         ports: "",
     },
+    Fixture {
+        project: "bookshop",
+        name: "bookshop-queue-1",
+        image: "rabbitmq:4-management",
+        state: "running",
+        status: "Up 2 days",
+        ports: "4369/tcp, 5671-5672/tcp, 15671-15672/tcp",
+    },
 ];
 
 const USAGE: &str = r#"{"Active":"7","Reclaimable":"6.1GB (38%)","Size":"16.2GB","TotalCount":"19","Type":"Images"}
@@ -91,88 +101,122 @@ const USAGE: &str = r#"{"Active":"7","Reclaimable":"6.1GB (38%)","Size":"16.2GB"
 {"Active":"0","Reclaimable":"5.3GB","Size":"5.3GB","TotalCount":"84","Type":"Build Cache"}
 "#;
 
-/// Answers a command line, or returns `None` when it is not about Docker.
-pub fn answer(command: &str, needs_sudo: bool) -> Option<Reply> {
-    let (sudo, command) = match command.strip_prefix("sudo -n ") {
-        Some(rest) => (true, rest),
-        None => (false, command),
-    };
-    let arguments = command.strip_prefix("docker ")?;
-    if needs_sudo && !sudo {
-        return Some(Reply::Error {
-            text: "permission denied while trying to connect to the Docker daemon socket\n",
-            status: 1,
-        });
-    }
-    Some(match arguments.split(' ').next()? {
-        "version" => Reply::Text {
-            text: "28.5.1\n".into(),
-            status: 0,
-        },
-        "ps" => Reply::Text {
-            text: if arguments.contains("json") {
-                list()
-            } else {
-                table()
-            },
-            status: 0,
-        },
-        "info" => Reply::Text {
-            text: "/var/lib/docker\n".into(),
-            status: 0,
-        },
-        "system" => Reply::Text {
-            text: USAGE.into(),
-            status: 0,
-        },
-        "logs" if arguments.contains(" --follow ") || arguments.contains(" -f ") => {
-            Reply::Logs(name_of(arguments))
-        }
-        "logs" => Reply::Text {
-            text: recent_logs(&name_of(arguments)),
-            status: 0,
-        },
-        "exec" => Reply::Shell,
-        _ => Reply::Error {
-            text: "unknown docker command\n",
-            status: 1,
-        },
-    })
+/// Address of the first container; the others follow.
+const FIRST_ADDRESS: u8 = 2;
+
+/// A fake engine, which remembers the containers started and stopped.
+#[derive(Default)]
+pub struct Docker {
+    /// Whether a container runs, for those that changed since the beginning.
+    changed: HashMap<usize, bool>,
 }
 
-fn list() -> String {
-    CONTAINERS
-        .iter()
-        .enumerate()
-        .map(|(index, container)| {
-            let line = json!({
-                "id": id(index),
-                "name": container.name,
-                "image": container.image,
-                "state": container.state,
-                "status": container.status,
-                "ports": container.ports,
-                "project": container.project,
-                "service": "",
+impl Docker {
+    /// Answers a command line, or returns `None` when it is not about Docker.
+    pub fn answer(&mut self, command: &str, needs_sudo: bool) -> Option<Reply> {
+        let (sudo, command) = match command.strip_prefix("sudo -n ") {
+            Some(rest) => (true, rest),
+            None => (false, command),
+        };
+        let arguments = command.strip_prefix("docker ")?;
+        if needs_sudo && !sudo {
+            return Some(Reply::Error {
+                text: "permission denied while trying to connect to the Docker daemon socket\n",
+                status: 1,
             });
-            format!("{line}\n")
+        }
+        Some(match arguments.split(' ').next()? {
+            "version" => Reply::Text {
+                text: "28.5.1\n".into(),
+                status: 0,
+            },
+            "ps" => Reply::Text {
+                text: if arguments.contains("json") {
+                    self.list()
+                } else {
+                    self.table()
+                },
+                status: 0,
+            },
+            "info" => Reply::Text {
+                text: "/var/lib/docker\n".into(),
+                status: 0,
+            },
+            "system" => Reply::Text {
+                text: USAGE.into(),
+                status: 0,
+            },
+            "logs" if arguments.contains(" --follow ") || arguments.contains(" -f ") => {
+                Reply::Logs(name_of(arguments))
+            }
+            "logs" => Reply::Text {
+                text: recent_logs(&name_of(arguments)),
+                status: 0,
+            },
+            "exec" => Reply::Shell,
+            verb @ ("start" | "stop" | "restart") => {
+                for index in named(arguments) {
+                    self.changed.insert(index, verb != "stop");
+                }
+                Reply::Text {
+                    text: String::new(),
+                    status: 0,
+                }
+            }
+            "container" => {
+                let running = named(arguments).find(|index| self.state(*index).0 == "running");
+                Reply::Text {
+                    text: running.map_or("\n".into(), |index| format!("{} \n", address(index))),
+                    status: 0,
+                }
+            }
+            _ => Reply::Error {
+                text: "unknown docker command\n",
+                status: 1,
+            },
         })
-        .collect()
-}
+    }
 
-/// What a person sees, whatever the format asked for.
-fn table() -> String {
-    let rows = CONTAINERS.iter().map(|container| {
-        let Fixture {
-            name,
-            image,
-            status,
-            ..
-        } = container;
-        format!("{name:<20} {image:<34} {status}\n")
-    });
-    let header = format!("{:<20} {:<34} STATUS\n", "NAMES", "IMAGE");
-    std::iter::once(header).chain(rows).collect()
+    /// State and status of a container.
+    fn state(&self, index: usize) -> (&'static str, &'static str) {
+        match self.changed.get(&index) {
+            Some(true) => ("running", "Up 1 second"),
+            Some(false) => ("exited", "Exited (0) 1 second ago"),
+            None => (CONTAINERS[index].state, CONTAINERS[index].status),
+        }
+    }
+
+    fn list(&self) -> String {
+        CONTAINERS
+            .iter()
+            .enumerate()
+            .map(|(index, container)| {
+                let (state, status) = self.state(index);
+                let line = json!({
+                    "id": id(index),
+                    "name": container.name,
+                    "image": container.image,
+                    "state": state,
+                    "status": status,
+                    "ports": if state == "running" { container.ports } else { "" },
+                    "project": container.project,
+                    "service": "",
+                });
+                format!("{line}\n")
+            })
+            .collect()
+    }
+
+    /// What a person sees, whatever the format asked for.
+    fn table(&self) -> String {
+        let rows = CONTAINERS.iter().enumerate().map(|(index, container)| {
+            let (_, status) = self.state(index);
+            let Fixture { name, image, .. } = container;
+            format!("{name:<20} {image:<34} {status}\n")
+        });
+        let header = format!("{:<20} {:<34} STATUS\n", "NAMES", "IMAGE");
+        std::iter::once(header).chain(rows).collect()
+    }
 }
 
 fn recent_logs(name: &str) -> String {
@@ -189,15 +233,32 @@ fn id(index: usize) -> String {
     format!("{:064x}", 0xc0ff_ee00_usize + index)
 }
 
-/// The container named in a command line, by name or identifier.
+fn address(index: usize) -> String {
+    format!("172.18.0.{}", usize::from(FIRST_ADDRESS) + index)
+}
+
+/// What answers on an address of the host, if a container does.
+pub fn service_at(host: &str, port: u32) -> Option<&'static str> {
+    let published = format!("127.0.0.1:{port}->");
+    let found = CONTAINERS.iter().enumerate().find(|(index, container)| {
+        host == address(*index)
+            || (["127.0.0.1", "localhost"].contains(&host) && container.ports.contains(&published))
+    });
+    found.map(|(_, container)| container.name)
+}
+
+/// The containers named in a command line, by name or identifier.
+fn named(arguments: &str) -> impl Iterator<Item = usize> {
+    (0..CONTAINERS.len()).filter(move |index| {
+        arguments
+            .split(' ')
+            .any(|word| word == CONTAINERS[*index].name || word == id(*index))
+    })
+}
+
 fn name_of(arguments: &str) -> String {
-    CONTAINERS
-        .iter()
-        .enumerate()
-        .find(|(index, container)| {
-            arguments
-                .split(' ')
-                .any(|word| word == container.name || word == id(*index))
-        })
-        .map_or_else(|| "unknown".into(), |(_, container)| container.name.into())
+    let index = named(arguments).next();
+    index
+        .map_or("unknown", |index| CONTAINERS[index].name)
+        .into()
 }

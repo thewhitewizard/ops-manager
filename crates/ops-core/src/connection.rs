@@ -1,15 +1,23 @@
 use std::{
+    future::pending,
     io::{self, ErrorKind},
+    pin::Pin,
     sync::Arc,
     time::Duration,
 };
 
 use russh::{
-    Channel, ChannelMsg, ChannelWriteHalf,
+    Channel, ChannelMsg, ChannelOpenFailure, ChannelReadHalf, ChannelWriteHalf,
     client::{self, Handle, Msg},
     keys::{HashAlg, PublicKeyOrCertificate},
 };
-use tokio::{net::TcpStream, runtime, sync::Notify, time::timeout};
+use tokio::{
+    io::{AsyncWrite, AsyncWriteExt},
+    net::TcpStream,
+    runtime,
+    sync::Notify,
+    time::timeout,
+};
 
 use crate::{
     Error, HostKeyQuestion, HostKeyStore, Prompter, Result, auth,
@@ -20,6 +28,13 @@ use crate::{
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(12);
 const EXEC_TIMEOUT: Duration = Duration::from_secs(20);
 const MISSED_KEEPALIVES: usize = 3;
+
+/// The channels of a connection are read in turn, whether or not their data is
+/// consumed: one that stops being read ends up blocking the shells next to it.
+/// So a tunnel holds this much for a program that reads slowly, and gives up
+/// on one that reads nothing more for a while, such as a paused download.
+const MAX_WAITING_BYTES: usize = 32 * 1024 * 1024;
+const STALL_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Which stream of a command printed something.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,8 +139,48 @@ impl Connection {
         self.handle.is_closed()
     }
 
+    /// Resolves once the connection is over: a request sent while it ends may
+    /// never get an answer.
+    async fn closed(&self) {
+        const STEP: Duration = Duration::from_millis(100);
+        while !self.is_closed() {
+            tokio::time::sleep(STEP).await;
+        }
+    }
+
     pub async fn open_channel(&self) -> Result<Channel<Msg>> {
         Ok(self.handle.channel_open_session().await?)
+    }
+
+    /// Connects to an address the host can reach.
+    pub async fn open_tcp(&self, address: &str, port: u16) -> Result<TcpChannel> {
+        let opening = self
+            .handle
+            .channel_open_direct_tcpip(address, port.into(), "127.0.0.1", 0);
+        let answer = tokio::select! {
+            answer = timeout(CONNECT_TIMEOUT, opening) => answer,
+            () = self.closed() => return Err(Error::Interrupted),
+        };
+        match answer {
+            Ok(Ok(channel)) => {
+                let (reader, writer) = channel.split();
+                Ok(TcpChannel {
+                    reader,
+                    output: Box::pin(writer.make_writer()),
+                    _closing: CloseOnDrop(Some(writer)),
+                })
+            }
+            Ok(Err(russh::Error::ChannelOpenFailure(reason))) => Err(Error::Tunnel(match reason {
+                ChannelOpenFailure::AdministrativelyProhibited => {
+                    "This server does not allow tunnels (AllowTcpForwarding in its \
+                         sshd_config)"
+                        .into()
+                }
+                _ => format!("Nothing answers on {address}:{port}"),
+            })),
+            Ok(Err(error)) => Err(error.into()),
+            Err(_) => Err(Error::Tunnel(format!("No answer from {address}:{port}"))),
+        }
     }
 
     /// Runs a short command and collects its output.
@@ -173,8 +228,53 @@ impl Connection {
     }
 }
 
-/// Closes a channel when its command is abandoned: the host would go on sending
-/// its output otherwise.
+/// A TCP connection made by the host on our behalf.
+pub(crate) struct TcpChannel {
+    reader: ChannelReadHalf,
+    output: Pin<Box<dyn AsyncWrite + Send>>,
+    _closing: CloseOnDrop,
+}
+
+impl TcpChannel {
+    /// Exchanges everything with `local` until the remote side is done.
+    pub async fn copy(mut self, local: &mut TcpStream) -> io::Result<()> {
+        let (mut from_local, mut to_local) = local.split();
+        let (mut waiting, mut received) = tokio::io::simplex(MAX_WAITING_BYTES);
+        let receive = async {
+            while let Some(message) = self.reader.wait().await {
+                match message {
+                    ChannelMsg::Data { data } => {
+                        timeout(STALL_TIMEOUT, received.write_all(&data)).await??;
+                    }
+                    ChannelMsg::Eof => received.shutdown().await?,
+                    _ => {}
+                }
+            }
+            received.shutdown().await
+        };
+        let deliver = async {
+            tokio::io::copy(&mut waiting, &mut to_local).await?;
+            to_local.shutdown().await
+        };
+        let send = async {
+            tokio::io::copy(&mut from_local, &mut self.output).await?;
+            self.output.shutdown().await
+        };
+        let sent = async {
+            match send.await {
+                Ok(()) => pending().await,
+                Err(error) => Err(error),
+            }
+        };
+        tokio::select! {
+            ended = async { tokio::try_join!(receive, deliver) } => ended.map(|_| ()),
+            broken = sent => broken,
+        }
+    }
+}
+
+/// Closes a channel when it is abandoned: the host would go on sending data
+/// otherwise.
 struct CloseOnDrop(Option<ChannelWriteHalf<Msg>>);
 
 impl Drop for CloseOnDrop {

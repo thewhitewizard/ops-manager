@@ -66,6 +66,9 @@ pub enum Error {
     #[error("The disks could not be read: {0}")]
     Disk(String),
 
+    #[error("{0}")]
+    Tunnel(String),
+
     #[error("Invalid container identifier")]
     InvalidContainerId,
 

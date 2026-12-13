@@ -12,7 +12,7 @@ use crate::{
     claude::{self, Launch, Started},
     connection::Connection,
     disk::{self, Disk},
-    docker::{Container, ContainerId, DockerUsage, Engine},
+    docker::{Action, Container, ContainerId, DockerUsage, Engine},
     project::{self, NewProject, Project},
     prompt::Absent,
     shell::{Screen, Shell, Size},
@@ -40,8 +40,8 @@ pub enum Attendance {
 
 /// Hosts, their connections and the shells open on them.
 ///
-/// Each host has at most one connection: opened by its first shell, shared by
-/// the next ones, and closed with the last.
+/// Each host has at most one connection: opened by its first shell or tunnel,
+/// shared by the next ones, and closed with the last.
 pub struct Workspace {
     config_path: PathBuf,
     host_keys: HostKeyStore,
@@ -55,9 +55,9 @@ pub struct Workspace {
 /// held while connecting, so shells opened together share one connection.
 type Slot = tokio::sync::Mutex<Weak<Link>>;
 
-struct Link {
-    connection: Connection,
-    engine: Engine,
+pub(crate) struct Link {
+    pub connection: Connection,
+    pub engine: Engine,
 }
 
 struct OpenShell {
@@ -138,18 +138,7 @@ impl Workspace {
         attendance: Attendance,
         mut output: impl FnMut(&[u8]),
     ) -> Result<u32> {
-        let link = match attendance {
-            Attendance::Attended => self.connect(alias, &self.prompter).await?,
-            Attendance::Unattended => {
-                let nobody: Arc<dyn Prompter> = Arc::new(Absent);
-                self.connect(alias, &nobody)
-                    .await
-                    .map_err(|error| match error {
-                        Error::Cancelled => Error::Unattended(alias.to_owned()),
-                        error => error,
-                    })?
-            }
-        };
+        let link = self.link(alias, attendance).await?;
         link.connection
             .run(script, |_, bytes| output(bytes))
             .await?
@@ -160,6 +149,19 @@ impl Workspace {
     pub async fn containers(&self, alias: &str) -> Result<Vec<Container>> {
         let link = self.connected(alias).await?;
         link.engine.containers(&link.connection).await
+    }
+
+    /// Starts, stops or restarts containers, and waits until it is done.
+    pub async fn control_containers(
+        &self,
+        alias: &str,
+        action: Action,
+        containers: &[ContainerId],
+    ) -> Result<()> {
+        let link = self.connected(alias).await?;
+        link.engine
+            .control(&link.connection, action, containers)
+            .await
     }
 
     /// Reads the disks of a host over the existing connection.
@@ -212,7 +214,20 @@ impl Workspace {
         project::create(&link.connection, new).await
     }
 
-    async fn connected(&self, alias: &str) -> Result<Arc<Link>> {
+    /// The connection to a host, opened if needed.
+    pub(crate) async fn link(&self, alias: &str, attendance: Attendance) -> Result<Arc<Link>> {
+        if attendance == Attendance::Attended {
+            return self.connect(alias, &self.prompter).await;
+        }
+        let nobody: Arc<dyn Prompter> = Arc::new(Absent);
+        let connecting = self.connect(alias, &nobody).await;
+        connecting.map_err(|error| match error {
+            Error::Cancelled => Error::Unattended(alias.to_owned()),
+            error => error,
+        })
+    }
+
+    pub(crate) async fn connected(&self, alias: &str) -> Result<Arc<Link>> {
         live(&*self.slot(alias).lock().await).ok_or_else(|| Error::NotConnected(alias.to_owned()))
     }
 
@@ -261,6 +276,6 @@ fn route(config: &SshConfig, alias: &str) -> Result<Vec<HostSettings>> {
     Ok(route)
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

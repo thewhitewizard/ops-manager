@@ -3,7 +3,8 @@
 //! [`Workspace`] is the entry point: it owns the SSH configuration, one
 //! connection per host, and the shells multiplexed on those connections.
 //! [`commands`] and [`routines`] hold what the user saved to run later, and
-//! [`assistant`] talks to Claude about a host.
+//! [`assistant`] talks to Claude about a host. [`tunnel`] brings remote ports to
+//! this computer.
 
 pub mod assistant;
 mod auth;
@@ -22,6 +23,7 @@ pub mod shell;
 pub mod ssh_config;
 mod store;
 pub mod tmux;
+pub mod tunnel;
 mod workspace;
 
 pub use error::{Error, Result};

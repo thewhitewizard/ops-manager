@@ -1,6 +1,6 @@
 //! Containers of a remote Docker engine, read through its command line.
 
-use std::{fmt, time::Duration};
+use std::{fmt, net::IpAddr, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::OnceCell;
@@ -23,6 +23,12 @@ const USAGE: &str = "system df --format '{{json .}}'";
 /// Docker walks through its volumes to measure them.
 const USAGE_TIMEOUT: Duration = Duration::from_secs(120);
 const LOG_LINES: u32 = 500;
+/// Docker gives each container 10 seconds to stop, sometimes one after another.
+const ACTION_TIMEOUT: Duration = Duration::from_secs(180);
+const ADDRESSES: &str = concat!(
+    "container inspect --format ",
+    "'{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'"
+);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Container {
@@ -79,6 +85,37 @@ impl fmt::Display for ContainerId {
     }
 }
 
+/// A container name safe to place in a remote command line. Unlike an
+/// identifier, it stays the same when Compose creates the container again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+pub struct ContainerName(String);
+
+impl TryFrom<String> for ContainerName {
+    type Error = Error;
+
+    fn try_from(name: String) -> Result<Self> {
+        let valid = name.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b));
+        if valid {
+            Ok(Self(name))
+        } else {
+            Err(Error::InvalidContainerId)
+        }
+    }
+}
+
+/// What can be done to containers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Action {
+    Start,
+    Stop,
+    Restart,
+}
+
 /// How this account reaches the engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Access {
@@ -122,6 +159,36 @@ impl Engine {
             root: root.stdout.trim().to_owned(),
             ..parse_usage(&usage.stdout)?
         })
+    }
+
+    pub async fn control(
+        &self,
+        connection: &Connection,
+        action: Action,
+        containers: &[ContainerId],
+    ) -> Result<()> {
+        if containers.is_empty() {
+            return Ok(());
+        }
+        let access = self.access(connection).await?;
+        let verb = match action {
+            Action::Start => "start",
+            Action::Stop => "stop",
+            Action::Restart => "restart",
+        };
+        let ids: Vec<_> = containers.iter().map(|id| id.0.as_str()).collect();
+        let command = access.command(&format!("{verb} {}", ids.join(" ")));
+        ensure_success(&connection.exec_within(ACTION_TIMEOUT, &command).await?)
+    }
+
+    /// Address of a running container, as seen from its host.
+    pub async fn address(&self, connection: &Connection, name: &ContainerName) -> Result<String> {
+        let access = self.access(connection).await?;
+        let command = access.command(&format!("{ADDRESSES} {}", name.0));
+        let output = connection.exec(&command).await?;
+        ensure_success(&output)?;
+        first_address(&output.stdout)
+            .ok_or_else(|| Error::Docker(format!("{} is not running", name.0)))
     }
 
     /// Command following the logs of a container.
@@ -174,6 +241,13 @@ fn failure(output: &Output) -> Error {
         stderr
     };
     Error::Docker(message.to_owned())
+}
+
+/// Stopped containers have an empty address, or the words "invalid IP".
+fn first_address(stdout: &str) -> Option<String> {
+    let addresses = stdout.split_whitespace();
+    let mut valid = addresses.filter_map(|word| word.parse::<IpAddr>().ok());
+    valid.next().map(|address| address.to_string())
 }
 
 fn parse_list(stdout: &str) -> Result<Vec<Container>> {
@@ -280,6 +354,24 @@ mod tests {
         for id in ["", "web", "0123456789ab; reboot", "$(reboot)aaaaaaa"] {
             assert!(ContainerId::new(id).is_err(), "{id}");
         }
+    }
+
+    #[test]
+    fn rejects_names_that_could_reach_the_shell() {
+        let name = |name: &str| ContainerName::try_from(name.to_owned());
+        assert!(name("bookshop-web_1.old").is_ok());
+        for wrong in ["", "-f", "a b", "a;reboot", "$(reboot)", "a,b"] {
+            assert!(name(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn finds_the_address_of_a_container() {
+        assert_eq!(
+            first_address(" 172.18.0.4 10.0.0.2 \n").as_deref(),
+            Some("172.18.0.4")
+        );
+        assert_eq!(first_address("invalid IP \n"), None);
     }
 
     #[test]

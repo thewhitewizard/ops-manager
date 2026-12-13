@@ -3,7 +3,7 @@
 ```
 src/                 Interface: Vue 3 and xterm.js
 src-tauri/           Desktop shell: exposes the core as commands
-crates/ops-core/     SSH configuration, connections, shells, Docker, commands, routines
+crates/ops-core/     SSH configuration, connections, shells, Docker, commands, routines, assistant
 crates/ops-demo/     Local SSH server with a fake Docker engine
 ```
 
@@ -72,6 +72,20 @@ pause the routine, as repeated failed logins can get a computer banned.
 Commands, routines and history are JSON files in the application data folder. They are read afresh
 each time, replaced atomically, and never overwritten when they cannot be read.
 
+### Assistant
+
+`Assistant` keeps one Claude Code process for each conversation and exchanges JSON lines with it. The
+process has no tool, and is stopped if it announces any. It only writes text; a command is a code
+block marked `run` at the end of a reply, read by `model/assistant.ts` once the reply is whole.
+
+- The interface shows the command in full, with characters that do not show made visible, as this is
+  what the user approves. `Assistant::run` runs it through `Workspace::run`.
+- Output is cut in the middle past 32 KiB and stripped of what does not show, so the user sees
+  everything that is sent.
+- Claude is told what it cannot know: that a command was edited, not run, or that its output is kept
+  back.
+- Conversations are not written to disk. A process takes about 140 MB until its conversation ends.
+
 ### Life without a window
 
 Closing the window destroys it, and its shells with it. The process stays while a routine is
@@ -89,6 +103,5 @@ Splitting or closing a pane therefore never recreates the other terminals.
 
 ## Adding to it
 
-Assistance from a language model is the next step. `Workspace::run` runs a script on a host without
-a terminal and streams its output, and `Attendance` tells whether the user is there to answer.
-Anything suggested by a model should go through the user before it runs.
+Anything new a model can suggest has to go through the user before it runs, and so does anything it
+gets to read.

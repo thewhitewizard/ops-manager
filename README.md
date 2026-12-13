@@ -5,7 +5,7 @@ shells as you need in the middle, and the Docker containers of the current host 
 
 ![Three shells on one host, next to its containers](docs/screenshot.png)
 
-Ops Manager is young (0.6). It is developed and tested on Windows; the code is meant to be portable
+Ops Manager is young (0.7). It is developed and tested on Windows; the code is meant to be portable
 to macOS and Linux, but neither has been tried yet.
 
 ## What it does
@@ -20,6 +20,8 @@ to macOS and Linux, but neither has been tried yet.
   them. Closing a tab, or losing the connection, leaves them running.
 - **Starts Claude Code** on your hosts, in tmux: a new conversation, a past one, or a Remote Control
   server to work from claude.ai or your phone.
+- **Asks Claude about a host**: it suggests commands, you decide which ones run and what it gets to
+  read.
 - **Creates projects** on your hosts: a folder under git, a GitHub repository if you want one, and
   Claude started in it.
 - **Shows disk space**, and how much of it goes to Docker images, volumes and build cache. A disk
@@ -27,6 +29,21 @@ to macOS and Linux, but neither has been tried yet.
 - **Runs saved commands** in the shell you are in, asking for the parts that change.
 - **Runs routines** on a schedule, on one or several hosts, and keeps their output in text files.
 - **Reconnects** a shell after a network cut, without losing what was on screen.
+
+### Assistant
+
+Press `Ctrl+Shift+I` and describe a problem: "why does this container keep restarting?". Claude
+suggests one command at a time. You can edit it, run it, or just answer something else.
+
+- Nothing runs until you press **Run**, whatever the command.
+- The output is shown to you first. Remove what is private, then press **Send output**.
+- It uses [Claude Code](https://claude.com/claude-code) on your computer, with its account and
+  limits. Run `claude` once to log in. Nothing has to be installed on the host.
+- Claude Code is started without any tool: it cannot touch your files or your hosts.
+- A conversation is about one host. It is not saved, and ends with the window.
+
+Your messages, the name of the host in your SSH configuration and the outputs you send go to
+Anthropic.
 
 ### Commands
 
@@ -63,6 +80,7 @@ than you asked to keep.
 | `Ctrl+Tab`, `Ctrl+1` to `9` | Switch tabs                   |
 | `Ctrl+Shift+F`              | Find in the terminal          |
 | `Ctrl+Shift+B` / `J`        | Toggle hosts / side panel     |
+| `Ctrl+Shift+I`              | Toggle the assistant          |
 | `Ctrl++`, `Ctrl+-`          | Text size (`Ctrl+0` to reset) |
 | `Ctrl+C`, `Ctrl+V`          | Copy the selection, paste     |
 

@@ -7,6 +7,7 @@
 mod auth;
 pub mod commands;
 mod connection;
+pub mod disk;
 pub mod docker;
 mod error;
 mod host_keys;

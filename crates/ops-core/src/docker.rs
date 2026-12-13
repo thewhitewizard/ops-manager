@@ -18,6 +18,8 @@ const LIST: &str = concat!(
     r#""project":{{json (.Label "com.docker.compose.project")}},"#,
     r#""service":{{json (.Label "com.docker.compose.service")}}}'"#
 );
+const ROOT: &str = "info --format '{{.DockerRootDir}}'";
+const USAGE: &str = "system df --format '{{json .}}'";
 const LOG_LINES: u32 = 500;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +35,25 @@ pub struct Container {
     /// Compose project, empty for standalone containers.
     pub project: String,
     pub service: String,
+}
+
+/// What Docker stores on a host. Sizes are in bytes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DockerUsage {
+    /// The directory holding it all.
+    pub root: String,
+    pub images: Stored,
+    pub containers: Stored,
+    pub volumes: Stored,
+    pub build_cache: Stored,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Stored {
+    pub size: u64,
+    /// The part no container uses.
+    pub unused: u64,
 }
 
 /// A container identifier safe to place in a remote command line.
@@ -85,6 +106,18 @@ impl Engine {
         let output = connection.exec(&access.command(LIST)).await?;
         ensure_success(&output)?;
         parse_list(&output.stdout)
+    }
+
+    pub async fn usage(&self, connection: &Connection) -> Result<DockerUsage> {
+        let access = self.access(connection).await?;
+        let root = connection.exec(&access.command(ROOT)).await?;
+        ensure_success(&root)?;
+        let usage = connection.exec(&access.command(USAGE)).await?;
+        ensure_success(&usage)?;
+        Ok(DockerUsage {
+            root: root.stdout.trim().to_owned(),
+            ..parse_usage(&usage.stdout)?
+        })
     }
 
     /// Command following the logs of a container.
@@ -143,11 +176,59 @@ fn parse_list(stdout: &str) -> Result<Vec<Container>> {
     stdout
         .lines()
         .filter(|line| line.starts_with('{'))
-        .map(|line| {
-            serde_json::from_str(line)
-                .map_err(|error| Error::Docker(format!("Unexpected answer from Docker: {error}")))
-        })
+        .map(|line| serde_json::from_str(line).map_err(unexpected))
         .collect()
+}
+
+fn parse_usage(stdout: &str) -> Result<DockerUsage> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Line {
+        #[serde(rename = "Type")]
+        kind: String,
+        size: String,
+        reclaimable: String,
+    }
+
+    let mut usage = DockerUsage::default();
+    for line in stdout.lines().filter(|line| line.starts_with('{')) {
+        let line: Line = serde_json::from_str(line).map_err(unexpected)?;
+        let stored = Stored {
+            size: parse_size(&line.size).unwrap_or(0),
+            unused: parse_size(&line.reclaimable).unwrap_or(0),
+        };
+        match line.kind.as_str() {
+            "Images" => usage.images = stored,
+            "Containers" => usage.containers = stored,
+            "Local Volumes" => usage.volumes = stored,
+            "Build Cache" => usage.build_cache = stored,
+            _ => {}
+        }
+    }
+    Ok(usage)
+}
+
+/// Reads sizes such as `1.5GB` or `312MB (40%)`; Docker counts in thousands.
+fn parse_size(text: &str) -> Option<u64> {
+    let text = text.split_whitespace().next()?;
+    let unit_start = text.find(|c: char| c.is_ascii_alphabetic())?;
+    let (number, unit) = text.split_at(unit_start);
+    let factor = match unit {
+        "B" => 1.0,
+        "kB" | "KB" => 1e3,
+        "MB" => 1e6,
+        "GB" => 1e9,
+        "TB" => 1e12,
+        "PB" => 1e15,
+        _ => return None,
+    };
+    let bytes = number.parse::<f64>().ok()? * factor;
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    Some(bytes.round() as u64)
+}
+
+fn unexpected(error: serde_json::Error) -> Error {
+    Error::Docker(format!("Unexpected answer from Docker: {error}"))
 }
 
 #[cfg(test)]
@@ -169,6 +250,24 @@ mod tests {
         assert_eq!(containers.len(), 2);
         assert_eq!(containers[0].project, "site");
         assert!(parse_list("{broken").is_err());
+    }
+
+    #[test]
+    fn reads_what_docker_stores() {
+        let usage = parse_usage(concat!(
+            r#"{"Active":"5","Reclaimable":"1.5GB (30%)","Size":"5GB","Type":"Images"}"#,
+            "\n",
+            r#"{"Active":"","Reclaimable":"312.4MB","Size":"312.4MB","Type":"Build Cache"}"#,
+        ))
+        .unwrap();
+        let (gb, mb) = (1_000_000_000, 1_000_000);
+        assert_eq!(usage.images.size, 5 * gb);
+        assert_eq!(usage.images.unused, 3 * gb / 2);
+        assert_eq!(usage.build_cache.size, 3124 * mb / 10);
+        assert_eq!(usage.volumes, Stored::default());
+        assert_eq!(parse_size("0B (0%)"), Some(0));
+        assert_eq!(parse_size("14.2kB"), Some(14_200));
+        assert_eq!(parse_size("N/A"), None);
     }
 
     #[test]

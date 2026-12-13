@@ -7,7 +7,7 @@ use russh::{
 use tokio::sync::mpsc;
 
 use crate::{
-    Login, Options, ShellMode,
+    Login, Options, ShellMode, disk,
     docker::{self, Reply},
     pty,
 };
@@ -179,7 +179,8 @@ impl server::Handler for Client {
     ) -> Result<(), Self::Error> {
         session.channel_success(id)?;
         let command = String::from_utf8_lossy(command).into_owned();
-        let answer = docker::answer(&command, self.options.docker_needs_sudo);
+        let answer = docker::answer(&command, self.options.docker_needs_sudo)
+            .or_else(|| disk::answer(&command));
         if answer.is_none()
             && matches!(self.options.shell, ShellMode::Local)
             && let Some(channel) = self.channels.remove(&id)

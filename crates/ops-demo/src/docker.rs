@@ -85,6 +85,12 @@ const CONTAINERS: &[Fixture] = &[
     },
 ];
 
+const USAGE: &str = r#"{"Active":"7","Reclaimable":"6.1GB (38%)","Size":"16.2GB","TotalCount":"19","Type":"Images"}
+{"Active":"5","Reclaimable":"41.2MB (9%)","Size":"460MB","TotalCount":"8","Type":"Containers"}
+{"Active":"4","Reclaimable":"310MB (3%)","Size":"9.4GB","TotalCount":"6","Type":"Local Volumes"}
+{"Active":"0","Reclaimable":"5.3GB","Size":"5.3GB","TotalCount":"84","Type":"Build Cache"}
+"#;
+
 /// Answers a command line, or returns `None` when it is not about Docker.
 pub fn answer(command: &str, needs_sudo: bool) -> Option<Reply> {
     let (sudo, command) = match command.strip_prefix("sudo -n ") {
@@ -105,6 +111,14 @@ pub fn answer(command: &str, needs_sudo: bool) -> Option<Reply> {
         },
         "ps" => Reply::Text {
             text: list(),
+            status: 0,
+        },
+        "info" => Reply::Text {
+            text: "/var/lib/docker\n".into(),
+            status: 0,
+        },
+        "system" => Reply::Text {
+            text: USAGE.into(),
             status: 0,
         },
         "logs" => Reply::Logs(name_of(arguments.rsplit(' ').next()?)),

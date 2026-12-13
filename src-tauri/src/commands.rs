@@ -5,7 +5,8 @@ use std::{collections::HashMap, sync::Arc};
 use ops_core::{
     Error, Program, ShellId, Workspace,
     commands::{CommandId, Commands, SavedCommand},
-    docker::{Container, ContainerId},
+    disk::Disk,
+    docker::{Container, ContainerId, DockerUsage},
     routines::{Routine, RoutineId, Routines, Run, Status},
     script,
     shell::{Exit, Screen, Size},
@@ -143,6 +144,19 @@ pub async fn list_containers(
     alias: String,
 ) -> Result<Vec<Container>> {
     Ok(workspace.containers(&alias).await?)
+}
+
+#[tauri::command]
+pub async fn list_disks(workspace: State<'_, Arc<Workspace>>, alias: String) -> Result<Vec<Disk>> {
+    Ok(workspace.disks(&alias).await?)
+}
+
+#[tauri::command]
+pub async fn docker_usage(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+) -> Result<DockerUsage> {
+    Ok(workspace.docker_usage(&alias).await?)
 }
 
 #[tauri::command]

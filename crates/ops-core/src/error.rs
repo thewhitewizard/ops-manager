@@ -42,6 +42,9 @@ pub enum Error {
     #[error("{0}")]
     Docker(String),
 
+    #[error("The disks could not be read: {0}")]
+    Disk(String),
+
     #[error("Invalid container identifier")]
     InvalidContainerId,
 

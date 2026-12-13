@@ -10,7 +10,8 @@ use std::{
 use crate::{
     Error, HostKeyStore, Prompter, Result,
     connection::Connection,
-    docker::{Container, ContainerId, Engine},
+    disk::{self, Disk},
+    docker::{Container, ContainerId, DockerUsage, Engine},
     prompt::Absent,
     shell::{Screen, Shell, Size},
     ssh_config::{HostSettings, LocalUser, SshConfig},
@@ -152,9 +153,25 @@ impl Workspace {
 
     /// Lists containers over the existing connection; never opens one.
     pub async fn containers(&self, alias: &str) -> Result<Vec<Container>> {
-        let link = live(&*self.slot(alias).lock().await)
-            .ok_or_else(|| Error::NotConnected(alias.to_owned()))?;
+        let link = self.connected(alias).await?;
         link.engine.containers(&link.connection).await
+    }
+
+    /// Reads the disks of a host over the existing connection.
+    pub async fn disks(&self, alias: &str) -> Result<Vec<Disk>> {
+        let link = self.connected(alias).await?;
+        disk::read(&link.connection.exec(disk::LIST).await?)
+    }
+
+    /// Asks Docker what it stores, over the existing connection. This makes
+    /// it measure volumes, which takes a while on a busy host.
+    pub async fn docker_usage(&self, alias: &str) -> Result<DockerUsage> {
+        let link = self.connected(alias).await?;
+        link.engine.usage(&link.connection).await
+    }
+
+    async fn connected(&self, alias: &str) -> Result<Arc<Link>> {
+        live(&*self.slot(alias).lock().await).ok_or_else(|| Error::NotConnected(alias.to_owned()))
     }
 
     async fn connect(&self, alias: &str, prompter: &Arc<dyn Prompter>) -> Result<Arc<Link>> {

@@ -50,6 +50,8 @@ fn main() {
             commands::acknowledge_output,
             commands::close_shell,
             commands::list_containers,
+            commands::list_disks,
+            commands::docker_usage,
             commands::answer_question,
             commands::list_commands,
             commands::save_command,

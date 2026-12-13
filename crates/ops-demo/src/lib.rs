@@ -3,6 +3,7 @@
 //! It lets Ops Manager be developed, tested and shown without touching a real
 //! machine. It only listens on the loopback interface.
 
+mod disk;
 mod docker;
 mod pty;
 mod server;

@@ -120,6 +120,13 @@ async fn reads_docker_through_sudo() {
     let containers = bench.workspace.containers("web").await.unwrap();
     assert!(containers.iter().any(|c| c.project == "bookshop"));
 
+    let disks = bench.workspace.disks("web").await.unwrap();
+    let mounts: Vec<_> = disks.iter().map(|disk| disk.mount.as_str()).collect();
+    assert_eq!(mounts, ["/", "/boot", "/boot/efi", "/srv/backup"]);
+    let usage = bench.workspace.docker_usage("web").await.unwrap();
+    assert_eq!(usage.root, "/var/lib/docker");
+    assert!(usage.images.size > usage.images.unused && usage.images.unused > 0);
+
     let traefik = containers.iter().find(|c| c.name == "traefik").unwrap();
     let logs = Program::ContainerLogs(ContainerId::new(&traefik.id).unwrap());
     let (_, mut events) = bench.run("web", logs).await.unwrap();

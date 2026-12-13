@@ -44,8 +44,14 @@ pub struct Disk {
 pub(crate) fn read(output: &Output) -> Result<Vec<Disk>> {
     let disks = parse(&output.stdout);
     // `df` also fails when a single mount cannot be read: use what it gave.
-    if disks.is_empty() && output.status != Some(0) {
-        return Err(Error::Disk(output.stderr.trim().to_owned()));
+    if disks.is_empty() {
+        let reason = match (output.stderr.trim(), output.status) {
+            ("", Some(0)) => "df lists no disk on this host".to_owned(),
+            ("", Some(code)) => format!("df ended with code {code}"),
+            ("", None) => "df did not answer".to_owned(),
+            (stderr, _) => stderr.to_owned(),
+        };
+        return Err(Error::Disk(reason));
     }
     Ok(disks)
 }
@@ -123,6 +129,7 @@ mod tests {
             stderr: "df: /mnt: Permission denied\n".into(),
         };
         assert_eq!(read(&output("/dev/sda1 10 5 5 50% /\n")).unwrap().len(), 1);
-        assert!(read(&output("")).is_err());
+        let error = read(&output("tmpfs 10 5 5 50% /run\n")).unwrap_err();
+        assert!(error.to_string().contains("/mnt: Permission denied"));
     }
 }

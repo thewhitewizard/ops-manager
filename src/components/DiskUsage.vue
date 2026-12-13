@@ -62,8 +62,14 @@ watch(() => [props.alias, props.connected], refresh, { immediate: true });
 </script>
 
 <template>
-  <section v-if="main" class="usage" :class="{ stale: !connected }" aria-label="Disk space">
+  <section
+    v-if="main || storage?.error"
+    class="usage"
+    :class="{ stale: !connected }"
+    aria-label="Disk space"
+  >
     <button
+      v-if="main"
       type="button"
       class="toggle"
       :aria-expanded="preferences.diskDetails"
@@ -73,6 +79,7 @@ watch(() => [props.alias, props.connected], refresh, { immediate: true });
       <span>Disk space</span>
       <Icon :name="preferences.diskDetails ? 'down' : 'up'" />
     </button>
+    <p v-if="storage?.error && connected" class="error">{{ storage.error }}</p>
     <div class="disks">
       <div v-for="disk in shown" :key="disk.device">
         <DiskBar :disk="disk" :label="disk.mount" :segments="partsOf(disk)" />
@@ -142,6 +149,14 @@ watch(() => [props.alias, props.connected], refresh, { immediate: true });
 
 .toggle:hover {
   color: var(--text);
+}
+
+.error {
+  padding: 6px 0;
+  color: var(--bad);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .disks {

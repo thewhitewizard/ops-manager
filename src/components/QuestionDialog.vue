@@ -46,6 +46,9 @@ function submit() {
           autofocus
         />
       </template>
+      <p v-if="question.type === 'secret' && question.retry" class="retry" role="alert">
+        That did not work. Try again.
+      </p>
       <footer>
         <button type="button" class="button" @click="reply({ type: 'cancel' })">Cancel</button>
         <button type="submit" class="button primary" :autofocus="question.type === 'hostKey'">
@@ -90,6 +93,11 @@ p {
   color: var(--text);
   font: 12px / 1.6 var(--font-mono);
   user-select: text;
+}
+
+.retry {
+  margin: 10px 0 0;
+  color: var(--bad);
 }
 
 footer {

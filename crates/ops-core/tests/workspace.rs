@@ -198,6 +198,25 @@ async fn shells_echo_resize_and_exit() {
 }
 
 #[tokio::test]
+async fn no_key_is_lost_while_resizing() {
+    let bench = Bench::new(trusting()).await;
+    let (id, mut events) = bench.open("web").await.unwrap();
+    let text: String = ('a'..='z').cycle().take(2000).collect();
+    for (index, key) in (0..).zip(text.chars()) {
+        let size = Size {
+            cols: 80 + index % 50,
+            rows: 24,
+        };
+        bench.workspace.resize(id, size);
+        bench.type_in(id, &key.to_string());
+        if index % 100 == 0 {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    }
+    read_until(&mut events, &text).await;
+}
+
+#[tokio::test]
 async fn shells_of_a_host_share_one_connection() {
     let bench = Bench::new(trusting()).await;
     let (first, second) = tokio::join!(bench.open("web"), bench.open("web"));
@@ -308,6 +327,36 @@ async fn retries_passwords_until_cancelled() {
     bench.open("web").await.unwrap();
     // No reply left: the next question counts as cancelled.
     assert!(matches!(bench.open("strict").await, Err(Error::Cancelled)));
+}
+
+#[tokio::test]
+async fn unlocks_encrypted_keys() {
+    let prompter = Scripted {
+        trust: true,
+        secrets: Mutex::new(vec!["right", "wrong"]),
+        ..Default::default()
+    };
+    let bench = Bench::new(prompter).await;
+    let key = russh::keys::load_secret_key(bench.path("id"), None).unwrap();
+    key.encrypt(&mut russh::keys::key::safe_rng(), "right")
+        .unwrap()
+        .write_openssh_file(bench.path("id"), Default::default())
+        .unwrap();
+    bench.open("web").await.unwrap();
+    assert_eq!(bench.questions(), 3, "host key, wrong answer, right answer");
+}
+
+/// Guards the feature list of `russh`, where an omission goes unnoticed.
+#[test]
+fn speaks_to_older_servers() {
+    let offered = russh::Preferred::default();
+    let kex: Vec<_> = offered.kex.iter().map(AsRef::as_ref).collect();
+    let ciphers: Vec<_> = offered.cipher.iter().map(AsRef::as_ref).collect();
+    let keys: Vec<_> = offered.key.iter().map(ToString::to_string).collect();
+    assert!(kex.contains(&"diffie-hellman-group14-sha256"), "{kex:?}");
+    assert!(ciphers.contains(&"aes256-ctr"), "{ciphers:?}");
+    assert!(keys.contains(&"ecdsa-sha2-nistp256".into()), "{keys:?}");
+    assert!(keys.contains(&"rsa-sha2-512".into()), "{keys:?}");
 }
 
 #[tokio::test]

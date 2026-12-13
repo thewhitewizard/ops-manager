@@ -36,6 +36,8 @@ export type Question =
       kind: "passphrase" | "password" | "challenge";
       subject: string;
       echo: boolean;
+      /** Whether the previous answer was wrong. */
+      retry: boolean;
     };
 
 export type Reply = { type: "trust" } | { type: "secret"; value: string } | { type: "cancel" };

@@ -29,6 +29,8 @@ pub struct SecretQuestion {
     pub subject: String,
     /// Whether the answer may be shown while typing.
     pub echo: bool,
+    /// Whether the previous answer to this question was wrong.
+    pub retry: bool,
 }
 
 /// How the core asks the user something while a connection is being set up.

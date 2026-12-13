@@ -195,10 +195,12 @@ impl<H: Handler> Attempt<'_, H> {
                 return Ok(None);
             }
         }
-        for _ in 0..SECRET_ATTEMPTS {
-            let passphrase = self
-                .ask(SecretKind::Passphrase, &path.to_string_lossy(), false)
-                .await?;
+        let question = SecretQuestion {
+            subject: path.display().to_string(),
+            ..self.question(SecretKind::Passphrase)
+        };
+        for attempt in 0..SECRET_ATTEMPTS {
+            let passphrase = self.ask(&question, attempt).await?;
             if let Ok(key) = keys::load_secret_key(path, Some(&passphrase)) {
                 return Ok(Some(key));
             }
@@ -213,7 +215,7 @@ impl<H: Handler> Attempt<'_, H> {
             return Ok(false);
         }
         self.tried.push("keyboard-interactive".into());
-        for _ in 0..SECRET_ATTEMPTS {
+        for attempt in 0..SECRET_ATTEMPTS {
             let mut response = self
                 .handle
                 .authenticate_keyboard_interactive_start(&self.settings.user, None)
@@ -230,8 +232,12 @@ impl<H: Handler> Attempt<'_, H> {
                     KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } => {
                         let mut answers = Vec::with_capacity(prompts.len());
                         for prompt in prompts {
-                            let text = prompt.prompt.trim();
-                            answers.push(self.ask(SecretKind::Challenge, text, prompt.echo).await?);
+                            let question = SecretQuestion {
+                                subject: prompt.prompt.trim().to_owned(),
+                                echo: prompt.echo,
+                                ..self.question(SecretKind::Challenge)
+                            };
+                            answers.push(self.ask(&question, attempt).await?);
                         }
                         response = self
                             .handle
@@ -252,10 +258,14 @@ impl<H: Handler> Attempt<'_, H> {
             return Ok(false);
         }
         self.tried.push("password".into());
-        let user = self.settings.user.clone();
-        for _ in 0..SECRET_ATTEMPTS {
-            let password = self.ask(SecretKind::Password, &user, false).await?;
-            let result = self.handle.authenticate_password(&user, password).await?;
+        let user = &self.settings.user;
+        let question = SecretQuestion {
+            subject: user.clone(),
+            ..self.question(SecretKind::Password)
+        };
+        for attempt in 0..SECRET_ATTEMPTS {
+            let password = self.ask(&question, attempt).await?;
+            let result = self.handle.authenticate_password(user, password).await?;
             if self.accept(result) {
                 return Ok(true);
             }
@@ -266,12 +276,20 @@ impl<H: Handler> Attempt<'_, H> {
         Ok(false)
     }
 
-    async fn ask(&self, kind: SecretKind, subject: &str, echo: bool) -> Result<String> {
-        let question = SecretQuestion {
+    fn question(&self, kind: SecretKind) -> SecretQuestion {
+        SecretQuestion {
             host: self.settings.alias.clone(),
             kind,
-            subject: subject.to_owned(),
-            echo,
+            subject: String::new(),
+            echo: false,
+            retry: false,
+        }
+    }
+
+    async fn ask(&self, question: &SecretQuestion, attempt: usize) -> Result<String> {
+        let question = SecretQuestion {
+            retry: attempt > 0,
+            ..question.clone()
         };
         self.prompter.secret(question).await.ok_or(Error::Cancelled)
     }

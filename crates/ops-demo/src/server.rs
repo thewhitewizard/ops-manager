@@ -1,0 +1,293 @@
+use std::{collections::HashMap, net::SocketAddr, time::Duration};
+
+use russh::{
+    Channel, ChannelId, ChannelMsg, ChannelWriteHalf, MethodKind, MethodSet, Pty,
+    server::{self, Auth, ChannelOpenHandle, Msg, Session, VerifiedPublicKey},
+};
+use tokio::sync::mpsc;
+
+use crate::{
+    Login, Options, ShellMode,
+    docker::{self, Reply},
+    pty,
+};
+
+const FLOOD_CHUNKS: usize = 256;
+const FLOOD_CHUNK: usize = 32 * 1024;
+
+pub struct Server {
+    options: Options,
+}
+
+impl Server {
+    pub fn new(options: Options) -> Self {
+        Self { options }
+    }
+}
+
+impl server::Server for Server {
+    type Handler = Client;
+
+    fn new_client(&mut self, _: Option<SocketAddr>) -> Client {
+        Client {
+            options: self.options.clone(),
+            channels: HashMap::new(),
+            terminals: HashMap::new(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Terminal {
+    size: (u32, u32),
+    resized: Option<mpsc::UnboundedSender<(u32, u32)>>,
+}
+
+pub struct Client {
+    options: Options,
+    channels: HashMap<ChannelId, Channel<Msg>>,
+    terminals: HashMap<ChannelId, Terminal>,
+}
+
+impl Client {
+    fn start_shell(&mut self, id: ChannelId, session: &mut Session) {
+        let Some(channel) = self.channels.remove(&id) else {
+            return;
+        };
+        let (resized, resizes) = mpsc::unbounded_channel();
+        let terminal = self.terminals.entry(id).or_default();
+        terminal.resized = Some(resized);
+        let size = terminal.size;
+        match self.options.shell {
+            ShellMode::Local => {
+                let name = self.options.name.clone();
+                tokio::spawn(async move {
+                    if let Err(error) = pty::run(channel, name, size, resizes).await {
+                        eprintln!("demo shell stopped: {error}");
+                    }
+                });
+            }
+            ShellMode::Scripted => {
+                tokio::spawn(scripted(channel, session.handle(), size, resizes));
+            }
+        }
+    }
+}
+
+impl server::Handler for Client {
+    type Error = russh::Error;
+
+    async fn auth_publickey(
+        &mut self,
+        _user: &str,
+        offered: VerifiedPublicKey<'_>,
+    ) -> Result<Auth, Self::Error> {
+        Ok(match &self.options.login {
+            Login::Key(key) if key.key_data() == offered.public_key.key_data() => Auth::Accept,
+            _ => Auth::reject(),
+        })
+    }
+
+    async fn auth_password(&mut self, _user: &str, offered: &str) -> Result<Auth, Self::Error> {
+        Ok(match &self.options.login {
+            Login::Password(password) if password == offered => Auth::Accept,
+            // Like OpenSSH, let the client try again.
+            _ => Auth::Reject {
+                proceed_with_methods: Some(MethodSet::from([MethodKind::Password].as_slice())),
+                partial_success: false,
+            },
+        })
+    }
+
+    async fn channel_open_session(
+        &mut self,
+        channel: Channel<Msg>,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.channels.insert(channel.id(), channel);
+        reply.accept().await;
+        Ok(())
+    }
+
+    async fn channel_open_direct_tcpip(
+        &mut self,
+        channel: Channel<Msg>,
+        host: &str,
+        port: u32,
+        _originator: &str,
+        _originator_port: u32,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let port = port.try_into().unwrap_or(0);
+        if let Ok(mut target) = tokio::net::TcpStream::connect((host, port)).await {
+            reply.accept().await;
+            tokio::spawn(async move {
+                let mut tunnel = channel.into_stream();
+                let _ = tokio::io::copy_bidirectional(&mut tunnel, &mut target).await;
+            });
+        }
+        Ok(())
+    }
+
+    async fn pty_request(
+        &mut self,
+        id: ChannelId,
+        _term: &str,
+        cols: u32,
+        rows: u32,
+        _width: u32,
+        _height: u32,
+        _modes: &[(Pty, u32)],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.terminals.entry(id).or_default().size = (cols, rows);
+        session.channel_success(id)
+    }
+
+    async fn window_change_request(
+        &mut self,
+        id: ChannelId,
+        cols: u32,
+        rows: u32,
+        _width: u32,
+        _height: u32,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        if let Some(resized) = self.terminals.get(&id).and_then(|t| t.resized.as_ref()) {
+            let _ = resized.send((cols, rows));
+        }
+        Ok(())
+    }
+
+    async fn shell_request(
+        &mut self,
+        id: ChannelId,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_success(id)?;
+        self.start_shell(id, session);
+        Ok(())
+    }
+
+    async fn exec_request(
+        &mut self,
+        id: ChannelId,
+        command: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_success(id)?;
+        let command = String::from_utf8_lossy(command);
+        let reply =
+            docker::answer(&command, self.options.docker_needs_sudo).unwrap_or(Reply::Error {
+                text: "command not found\n",
+                status: 127,
+            });
+        if matches!(reply, Reply::Shell) {
+            self.start_shell(id, session);
+        } else if let Some(channel) = self.channels.remove(&id) {
+            tokio::spawn(respond(channel, reply));
+        }
+        Ok(())
+    }
+}
+
+async fn respond(channel: Channel<Msg>, reply: Reply) {
+    let (mut reader, writer) = channel.split();
+    let status = match reply {
+        Reply::Text { text, status } => {
+            let _ = writer.data_bytes(text).await;
+            status
+        }
+        Reply::Error { text, status } => {
+            let _ = writer.extended_data_bytes(1, text).await;
+            status
+        }
+        Reply::Logs(name) => {
+            let closed = async { while reader.wait().await.is_some() {} };
+            tokio::select! {
+                () = closed => {}
+                () = print_logs(&writer, &name) => {}
+            }
+            0
+        }
+        Reply::Shell => 0,
+    };
+    finish(&writer, status).await;
+}
+
+async fn print_logs(writer: &ChannelWriteHalf<Msg>, name: &str) {
+    const REQUESTS: [&str; 4] = [
+        "\x1b[32m200\x1b[0m GET /books?page=2 14ms",
+        "\x1b[32m200\x1b[0m GET /health 1ms",
+        "\x1b[33m404\x1b[0m GET /favicon.ico 2ms",
+        "\x1b[32m201\x1b[0m POST /orders 38ms",
+    ];
+    const HISTORY: usize = 40;
+    for (count, request) in REQUESTS.iter().cycle().enumerate() {
+        let line = format!("{name} | request {:05} {request}\r\n", count + 1);
+        if writer.data_bytes(line).await.is_err() {
+            return;
+        }
+        if count > HISTORY {
+            tokio::time::sleep(Duration::from_millis(700)).await;
+        }
+    }
+}
+
+async fn scripted(
+    channel: Channel<Msg>,
+    session: server::Handle,
+    mut size: (u32, u32),
+    mut resizes: mpsc::UnboundedReceiver<(u32, u32)>,
+) {
+    let (mut reader, writer) = channel.split();
+    let mut line = Vec::new();
+    loop {
+        let data = tokio::select! {
+            biased;
+            Some(resized) = resizes.recv() => {
+                size = resized;
+                continue;
+            }
+            message = reader.wait() => match message {
+                Some(ChannelMsg::Data { data }) => data,
+                Some(_) => continue,
+                None => return,
+            },
+        };
+        let _ = writer.data_bytes(data.clone()).await;
+        line.extend_from_slice(&data);
+        if line.pop_if(|last| *last == b'\r').is_none() {
+            continue;
+        }
+        match std::mem::take(&mut line).as_slice() {
+            b"exit" => return finish(&writer, 0).await,
+            b"size" => {
+                let answer = format!("{}x{}\n", size.0, size.1);
+                let _ = writer.data_bytes(answer).await;
+            }
+            b"flood" => {
+                for _ in 0..FLOOD_CHUNKS {
+                    let _ = writer.data_bytes(vec![b'x'; FLOOD_CHUNK]).await;
+                }
+                let _ = writer.data_bytes("done").await;
+            }
+            b"hang up" => {
+                let reason = russh::Disconnect::ByApplication;
+                let _ = session
+                    .disconnect(reason, String::new(), String::new())
+                    .await;
+                return;
+            }
+            _ => {}
+        }
+    }
+}
+
+async fn finish(writer: &ChannelWriteHalf<Msg>, status: u32) {
+    let _ = writer.exit_status(status).await;
+    let _ = writer.eof().await;
+    let _ = writer.close().await;
+}

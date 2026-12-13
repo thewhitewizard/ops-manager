@@ -31,6 +31,14 @@ describe("sessions", () => {
     expect(healthOf(window({ dead: true }))).toBe("bad");
   });
 
+  it("knows what Claude windows are up to", () => {
+    expect(healthOf(window({ kind: "server" }))).toBe("good");
+    expect(describeWindow(window({ kind: "conversation" }))).toBe("bash · ~/shop");
+    expect(describeWindow(window({ kind: "conversation", command: "claude" }))).toBe(
+      "Claude conversation · ~/shop",
+    );
+  });
+
   it("describes what runs where", () => {
     expect(describeWindow(window({}))).toBe("bash · ~/shop");
     expect(describeWindow(window({ command: "2.1.34", folder: "/root" }))).toBe("claude · ~");

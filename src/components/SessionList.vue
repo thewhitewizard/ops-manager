@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import type { TmuxWindow } from "../ipc";
+import { computed, ref } from "vue";
+import { restartWindow, toCommandError, type TmuxWindow } from "../ipc";
 import {
   describeWindow,
   groupWindows,
@@ -23,6 +23,7 @@ const connected = computed(() => props.status === "open");
 const list = computed(() => windowsOf(props.alias));
 const groups = computed(() => groupWindows(list.value.value ?? []));
 const missing = computed(() => list.value.value === null);
+const usable = computed(() => connected.value && list.value.loaded && !missing.value);
 const waiting = computed(
   () =>
     ({
@@ -49,11 +50,27 @@ function close(window: TmuxWindow) {
   overlay.dialog = { type: "closeWindow", alias: props.alias, window };
 }
 
+function startClaude(folder?: string) {
+  overlay.dialog = { type: "launchClaude", alias: props.alias, folder };
+}
+
+const failure = ref("");
+async function restart({ session, window }: TmuxWindow) {
+  failure.value = "";
+  try {
+    await restartWindow(props.alias, { session, window });
+  } catch (error) {
+    failure.value = toCommandError(error).message;
+  }
+}
+
 function showMenu(event: MouseEvent, window: TmuxWindow) {
   openMenu(event, [
     { label: "Open", action: () => open(window) },
     { label: "Open in split right", action: () => open(window, "row") },
     { label: "Open in split down", action: () => open(window, "column") },
+    { label: "Start Claude in this folder…", action: () => startClaude(window.folder) },
+    ...(window.kind === "server" ? [{ label: "Restart", action: () => restart(window) }] : []),
     { label: "End…", action: () => close(window) },
   ]);
 }
@@ -63,15 +80,19 @@ function showMenu(event: MouseEvent, window: TmuxWindow) {
   <div class="sessions">
     <div class="toolbar">
       <span>{{ groups.length ? "They go on when you close their tab" : "" }}</span>
-      <IconButton
-        icon="plus"
-        label="New session"
-        small
-        :disabled="!connected || !list.loaded || missing"
-        @click="create()"
-      />
+      <span class="buttons">
+        <IconButton
+          icon="claude"
+          label="Start Claude"
+          small
+          :disabled="!usable"
+          @click="startClaude()"
+        />
+        <IconButton icon="plus" label="New session" small :disabled="!usable" @click="create()" />
+      </span>
     </div>
 
+    <p v-if="failure" class="note bad">{{ failure }}</p>
     <p v-if="list.error && connected" class="note bad">{{ list.error }}</p>
     <p v-else-if="!list.loaded || (!connected && !groups.length)" class="note">{{ waiting }}</p>
     <div v-else-if="missing" class="note">
@@ -84,7 +105,10 @@ function showMenu(event: MouseEvent, window: TmuxWindow) {
     </div>
     <div v-else-if="!groups.length" class="note">
       <p>A session keeps its programs running on {{ alias }} after you disconnect.</p>
-      <button type="button" class="button" @click="create()">New session</button>
+      <div class="buttons">
+        <button type="button" class="button" @click="create()">New session</button>
+        <button type="button" class="button" @click="startClaude()">Start Claude</button>
+      </div>
     </div>
 
     <div class="groups" :class="{ stale: !connected || list.error }">
@@ -137,8 +161,17 @@ function showMenu(event: MouseEvent, window: TmuxWindow) {
   user-select: text;
 }
 
+.buttons {
+  display: flex;
+  gap: 2px;
+}
+
+.note .buttons {
+  gap: 8px;
+}
+
 .note p + p,
-.note .button {
+.note .buttons {
   margin-top: 12px;
 }
 

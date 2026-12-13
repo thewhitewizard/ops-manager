@@ -17,6 +17,7 @@ export type Dialog =
   | { type: "results"; routine: number }
   /** Creates a session too, unless one is given. */
   | { type: "newWindow"; alias: string; session?: SessionGroup }
+  | { type: "launchClaude"; alias: string; folder?: string }
   | { type: "closeWindow"; alias: string; window: TmuxWindow };
 
 /** Transient interface state: what is open on top of the workspace. */

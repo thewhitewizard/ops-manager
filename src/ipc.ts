@@ -70,6 +70,17 @@ export interface NewWindow {
   folder: string;
 }
 
+export type ClaudeTask = "newConversation" | "continue" | "resume" | "server";
+
+export interface ClaudeLaunch {
+  task: ClaudeTask;
+  folder: string;
+  /** Named after the folder when empty. */
+  name: string;
+  /** Whether a conversation can also be reached through Remote Control. */
+  remoteControl: boolean;
+}
+
 export type Program =
   | { type: "loginShell" }
   | { type: "containerLogs"; container: string }
@@ -215,6 +226,18 @@ export function createWindow(alias: string, window: NewWindow): Promise<WindowRe
 
 export function closeWindow(alias: string, at: WindowRef): Promise<void> {
   return invoke("close_window", { alias, at });
+}
+
+/** Stops what runs in a window and starts it again. */
+export function restartWindow(alias: string, at: WindowRef): Promise<void> {
+  return invoke("restart_window", { alias, at });
+}
+
+export function startClaude(
+  alias: string,
+  launch: ClaudeLaunch,
+): Promise<WindowRef & { name: string }> {
+  return invoke("launch_claude", { alias, launch });
 }
 
 export function answerQuestion(id: number, reply: Reply): Promise<void> {

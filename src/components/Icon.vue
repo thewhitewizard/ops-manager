@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const SHAPES = {
+  claude: "M8 2.5v11M3.2 5.2l9.6 5.6M12.8 5.2l-9.6 5.6",
   close: "M4.5 4.5l7 7M11.5 4.5l-7 7",
   containers: "M2.5 5.5L8 2.5l5.5 3v5L8 13.5l-5.5-3zM2.5 5.5L8 8.5l5.5-3M8 8.5v5",
   down: "M4 6.5l4 4 4-4",

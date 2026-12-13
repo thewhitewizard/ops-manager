@@ -9,6 +9,7 @@ const defaults = {
   panelVisible: true,
   panelWidth: 300,
   diskDetails: false,
+  remoteControl: true,
   panel: "containers" as "containers" | "sessions" | "commands" | "routines",
   fontSize: FONT_SIZES.initial,
 };

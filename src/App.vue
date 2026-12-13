@@ -9,6 +9,7 @@ import PrepareCommand from "./components/PrepareCommand.vue";
 import QuestionDialog from "./components/QuestionDialog.vue";
 import RoutineEditor from "./components/RoutineEditor.vue";
 import CloseWindow from "./components/CloseWindow.vue";
+import LaunchClaude from "./components/LaunchClaude.vue";
 import NewWindow from "./components/NewWindow.vue";
 import RoutineResults from "./components/RoutineResults.vue";
 import SidePanel from "./components/SidePanel.vue";
@@ -53,6 +54,11 @@ import { tabs } from "./state/workspace";
         v-else-if="overlay.dialog.type === 'newWindow'"
         :alias="overlay.dialog.alias"
         :session="overlay.dialog.session"
+      />
+      <LaunchClaude
+        v-else-if="overlay.dialog.type === 'launchClaude'"
+        :alias="overlay.dialog.alias"
+        :folder="overlay.dialog.folder"
       />
       <CloseWindow
         v-else-if="overlay.dialog.type === 'closeWindow'"

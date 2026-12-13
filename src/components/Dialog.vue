@@ -61,6 +61,7 @@ h2 {
   margin-top: 12px;
   color: var(--bad);
   overflow-wrap: anywhere;
+  user-select: text;
 }
 
 footer {

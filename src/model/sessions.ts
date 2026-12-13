@@ -32,11 +32,18 @@ export function groupWindows(windows: TmuxWindow[]): SessionGroup[] {
 /** A window running something stands out from a shell waiting at its prompt. */
 export function healthOf(window: TmuxWindow): Health {
   if (window.dead) return "bad";
-  return SHELLS.has(window.command) ? "off" : "good";
+  return isIdle(window) ? "off" : "good";
+}
+
+/** The shell that keeps a server running is not waiting for anyone. */
+function isIdle(window: TmuxWindow): boolean {
+  return window.kind !== "server" && SHELLS.has(window.command);
 }
 
 export function describeWindow(window: TmuxWindow): string {
-  const program = window.dead ? "Ended" : (KINDS[window.kind] ?? programName(window.command));
+  // Claude leaves a shell behind when a conversation ends.
+  const kind = isIdle(window) ? undefined : KINDS[window.kind];
+  const program = window.dead ? "Ended" : (kind ?? programName(window.command));
   return `${program} · ${shortFolder(window.folder)}`;
 }
 
@@ -45,7 +52,7 @@ function programName(command: string): string {
   return /^\d+\.\d+\.\d+$/.test(command) ? "claude" : command;
 }
 
-function shortFolder(folder: string): string {
+export function shortFolder(folder: string): string {
   return folder.replace(/^(\/home\/[^/]+|\/root)(?=\/|$)/, "~");
 }
 

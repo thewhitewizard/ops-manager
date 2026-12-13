@@ -5,6 +5,7 @@
 //! [`commands`] and [`routines`] hold what the user saved to run later.
 
 mod auth;
+pub mod claude;
 pub mod commands;
 mod connection;
 pub mod disk;

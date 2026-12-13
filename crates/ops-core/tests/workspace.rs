@@ -6,6 +6,7 @@ use std::{fs, sync::Mutex, time::Duration};
 
 use ops_core::{
     Error, Program,
+    claude::{Launch, Task},
     docker::ContainerId,
     shell::{Exit, Size},
     tmux::NewWindow,
@@ -164,6 +165,31 @@ async fn opens_and_closes_tmux_windows() {
     bench.workspace.close_window("web", at).await.unwrap();
     let windows = bench.workspace.windows("web").await.unwrap().unwrap();
     assert!(windows.iter().all(|window| window.at != at));
+}
+
+#[tokio::test]
+async fn starts_claude_next_to_its_other_windows() {
+    let bench = Bench::new(trusting()).await;
+    let _shell = bench.open("web").await.unwrap();
+    let launch = Launch {
+        task: Task::Server,
+        folder: "~/projects/bookshop".into(),
+        name: String::new(),
+        remote_control: true,
+    };
+    let started = bench.workspace.launch_claude("web", &launch).await.unwrap();
+    assert_eq!(started.name, "bookshop-2");
+    let windows = bench.workspace.windows("web").await.unwrap().unwrap();
+    let window = windows.iter().find(|w| w.at == started.at).unwrap();
+    assert_eq!(
+        (window.session_name.as_str(), window.kind.as_str()),
+        ("claude", "server")
+    );
+    bench
+        .workspace
+        .restart_window("web", started.at)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

@@ -64,6 +64,9 @@ impl Default for Tmux {
 impl Tmux {
     /// Answers a command line, or returns `None` when it is not about tmux.
     pub fn answer(&mut self, command: &str) -> Option<Reply> {
+        if command.contains("command -v claude") {
+            return Some(text(String::new()));
+        }
         let start = command.find("tmux ")?;
         let arguments = &command[start..];
         Some(if arguments.contains(" list-windows ") {
@@ -72,6 +75,18 @@ impl Tmux {
             self.create(command)
         } else if let Some(id) = arguments.strip_prefix("tmux kill-window -t @") {
             self.windows.retain(|window| window.id.to_string() != id);
+            text(String::new())
+        } else if let Some(rest) = arguments.strip_prefix("tmux set-option -w -t @") {
+            let mut words = rest.split(' ');
+            let id = words.next()?;
+            let window = self.windows.iter_mut().find(|w| w.id.to_string() == id)?;
+            window.kind = match words.next_back()? {
+                "server" => "server",
+                _ => "conversation",
+            };
+            window.command = "2.1.34";
+            text(String::new())
+        } else if arguments.starts_with("tmux respawn-window ") {
             text(String::new())
         } else if let Some(rest) = arguments.strip_prefix("tmux list-panes -t @") {
             let id = rest.split(' ').next()?;
@@ -134,7 +149,7 @@ impl Tmux {
             {
                 return error("duplicate session\n");
             }
-            (id, name, None)
+            (id, name, word_after(command, " -n "))
         };
         self.windows.push(Window {
             session,

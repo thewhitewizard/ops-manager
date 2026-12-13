@@ -52,15 +52,50 @@ pub struct NewWindow {
     pub folder: String,
 }
 
+/// How to create a window.
+pub(crate) struct Creation<'a> {
+    pub destination: Destination<'a>,
+    /// Left to tmux when empty.
+    pub name: &'a str,
+    /// Home directory when empty.
+    pub folder: &'a str,
+    /// The user's shell when missing.
+    pub command: Option<&'a str>,
+}
+
+pub(crate) enum Destination<'a> {
+    Session(u32),
+    NewSession(&'a str),
+}
+
+impl<'a> TryFrom<&'a NewWindow> for Creation<'a> {
+    type Error = Error;
+
+    fn try_from(new: &'a NewWindow) -> Result<Self> {
+        let name = new.name.trim();
+        let (destination, name) = match new.session {
+            Some(id) => (Destination::Session(id), name),
+            None if name.is_empty() => return Err(Error::Missing("a name")),
+            None => (Destination::NewSession(name), ""),
+        };
+        Ok(Self {
+            destination,
+            name,
+            folder: new.folder.trim(),
+            command: None,
+        })
+    }
+}
+
 /// Lists the windows of every session, or nothing when tmux is not installed.
 pub(crate) async fn windows(connection: &Connection) -> Result<Option<Vec<Window>>> {
     parse_list(&connection.exec(LIST).await?)
 }
 
-pub(crate) async fn create(connection: &Connection, new: &NewWindow) -> Result<WindowRef> {
-    let output = connection.exec(&creation(new)?).await?;
+pub(crate) async fn create(connection: &Connection, new: &Creation<'_>) -> Result<WindowRef> {
+    let output = connection.exec(&creation(new)).await?;
     if output.status != Some(0) {
-        return Err(failure(&output, &new.folder));
+        return Err(failure(&output, new.folder));
     }
     let mut ids = output.stdout.split_whitespace();
     let session = ids.next().and_then(|id| parse_id(id, '$'));
@@ -80,6 +115,33 @@ pub(crate) async fn close(connection: &Connection, at: WindowRef) -> Result<()> 
     } else {
         Err(failure(&output, ""))
     }
+}
+
+/// Runs the command of a window again, stopping it first.
+pub(crate) async fn restart(connection: &Connection, at: WindowRef) -> Result<()> {
+    run(
+        connection,
+        &format!("tmux respawn-window -k -t @{}", at.window),
+    )
+    .await
+}
+
+/// Says what a window is for. `cproj` reads and writes the same option.
+pub(crate) async fn set_kind(connection: &Connection, at: WindowRef, kind: &str) -> Result<()> {
+    let command = format!("tmux set-option -w -t @{} @cproj-kind {kind}", at.window);
+    run(connection, &command).await
+}
+
+async fn run(connection: &Connection, command: &str) -> Result<()> {
+    let output = connection.exec(command).await?;
+    match output.status {
+        Some(0) => Ok(()),
+        _ => Err(failure(&output, "")),
+    }
+}
+
+pub(crate) fn not_installed() -> Error {
+    Error::Tmux("tmux is not installed on this host".to_owned())
 }
 
 /// Command showing a window in a terminal.
@@ -103,9 +165,8 @@ pub(crate) fn view(at: WindowRef) -> String {
     )
 }
 
-fn creation(new: &NewWindow) -> Result<String> {
-    let name = new.name.trim();
-    let name_option = |flag| {
+fn creation(new: &Creation<'_>) -> String {
+    let named = |flag, name: &str| {
         if name.is_empty() {
             String::new()
         } else {
@@ -113,15 +174,19 @@ fn creation(new: &NewWindow) -> Result<String> {
             format!(" {flag} {}", script::quote_word(&name.replace('#', "##")))
         }
     };
-    let target = match new.session {
-        Some(id) => format!("new-window -d -t '${id}:'{}", name_option("-n")),
-        None if name.is_empty() => return Err(Error::Missing("a name")),
-        None => format!("new-session -d{}", name_option("-s")),
+    let destination = match new.destination {
+        Destination::Session(id) => format!("new-window -d -t '${id}:'"),
+        Destination::NewSession(name) => format!("new-session -d{}", named("-s", name)),
     };
-    Ok(format!(
-        "cd {} && tmux -u {target} -c \"$PWD\" -P -F '#{{session_id}} #{{window_id}}'",
-        folder_word(new.folder.trim())
-    ))
+    let command = new
+        .command
+        .map(|command| format!(" {}", script::quote_word(command)))
+        .unwrap_or_default();
+    format!(
+        "cd {} && tmux -u {destination}{} -c \"$PWD\" -P -F '#{{session_id}} #{{window_id}}'{command}",
+        folder_word(new.folder),
+        named("-n", new.name),
+    )
 }
 
 /// Quotes a folder, except for the `~` the remote shell has to replace.
@@ -181,9 +246,10 @@ fn parse_id(text: &str, prefix: char) -> Option<u32> {
 
 fn failure(output: &Output, folder: &str) -> Error {
     let stderr = output.stderr.trim();
-    Error::Tmux(if output.status == Some(127) {
-        "tmux is not installed on this host".to_owned()
-    } else if stderr.contains("cd:") {
+    if output.status == Some(127) {
+        return not_installed();
+    }
+    Error::Tmux(if stderr.contains("cd:") {
         format!("Cannot open the folder “{folder}”")
     } else if stderr.contains("duplicate session") {
         "A session already has this name".to_owned()
@@ -245,13 +311,14 @@ mod tests {
 
     #[test]
     fn creates_windows_with_names_and_folders_as_typed() {
+        let text = |new: &NewWindow| creation(&new.try_into().unwrap());
         assert_eq!(
-            creation(&new(None, "it's #1", "~/my app")).unwrap(),
+            text(&new(None, "it's #1", "~/my app")),
             r#"cd ~/'my app' && tmux -u new-session -d -s 'it'\''s ##1' -c "$PWD" -P -F '#{session_id} #{window_id}'"#
         );
-        let window = creation(&new(Some(2), "", "")).unwrap();
+        let window = text(&new(Some(2), "", ""));
         assert!(window.starts_with("cd ~ && tmux -u new-window -d -t '$2:' -c "));
-        assert!(creation(&new(None, " ", "")).is_err());
+        assert!(Creation::try_from(&new(None, " ", "")).is_err());
         assert_eq!(folder_word("/srv/$(reboot)"), "'/srv/$(reboot)'");
         assert_eq!(folder_word("-x"), "./-x");
     }

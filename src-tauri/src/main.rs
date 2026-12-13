@@ -54,6 +54,8 @@ fn main() {
             commands::list_windows,
             commands::create_window,
             commands::close_window,
+            commands::restart_window,
+            commands::launch_claude,
             commands::docker_usage,
             commands::answer_question,
             commands::list_commands,

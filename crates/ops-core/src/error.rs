@@ -45,6 +45,12 @@ pub enum Error {
     #[error("{0}")]
     Tmux(String),
 
+    #[error(
+        "Claude Code is not installed on this host. Install it there with: \
+         curl -fsSL https://claude.ai/install.sh | bash"
+    )]
+    ClaudeMissing,
+
     #[error("The disks could not be read: {0}")]
     Disk(String),
 

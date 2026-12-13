@@ -9,6 +9,7 @@ use std::{
 
 use crate::{
     Error, HostKeyStore, Prompter, Result,
+    claude::{self, Launch, Started},
     connection::Connection,
     disk::{self, Disk},
     docker::{Container, ContainerId, DockerUsage, Engine},
@@ -183,13 +184,25 @@ impl Workspace {
     /// Creates a tmux window that goes on without us.
     pub async fn create_window(&self, alias: &str, new: &NewWindow) -> Result<WindowRef> {
         let link = self.connected(alias).await?;
-        tmux::create(&link.connection, new).await
+        tmux::create(&link.connection, &new.try_into()?).await
     }
 
     /// Ends a tmux window and what runs in it.
     pub async fn close_window(&self, alias: &str, at: WindowRef) -> Result<()> {
         let link = self.connected(alias).await?;
         tmux::close(&link.connection, at).await
+    }
+
+    /// Stops what runs in a tmux window and starts it again.
+    pub async fn restart_window(&self, alias: &str, at: WindowRef) -> Result<()> {
+        let link = self.connected(alias).await?;
+        tmux::restart(&link.connection, at).await
+    }
+
+    /// Starts Claude Code in a tmux window.
+    pub async fn launch_claude(&self, alias: &str, launch: &Launch) -> Result<Started> {
+        let link = self.connected(alias).await?;
+        claude::start(&link.connection, launch).await
     }
 
     async fn connected(&self, alias: &str) -> Result<Arc<Link>> {

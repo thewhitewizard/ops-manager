@@ -4,6 +4,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use ops_core::{
     Error, Program, ShellId, Workspace,
+    claude::{Launch, Started},
     commands::{CommandId, Commands, SavedCommand},
     disk::Disk,
     docker::{Container, ContainerId, DockerUsage},
@@ -186,6 +187,24 @@ pub async fn close_window(
     at: WindowRef,
 ) -> Result<()> {
     Ok(workspace.close_window(&alias, at).await?)
+}
+
+#[tauri::command]
+pub async fn restart_window(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+    at: WindowRef,
+) -> Result<()> {
+    Ok(workspace.restart_window(&alias, at).await?)
+}
+
+#[tauri::command]
+pub async fn launch_claude(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+    launch: Launch,
+) -> Result<Started> {
+    Ok(workspace.launch_claude(&alias, &launch).await?)
 }
 
 #[tauri::command]

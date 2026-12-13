@@ -1,4 +1,8 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    io::{self, ErrorKind},
+    sync::Arc,
+    time::Duration,
+};
 
 use russh::{
     Channel, ChannelMsg,
@@ -85,7 +89,7 @@ impl Connection {
                     let address = (settings.hostname.as_str(), settings.port);
                     let stream = TcpStream::connect(address)
                         .await
-                        .map_err(|error| unreachable(settings, error))?;
+                        .map_err(|error| unreachable(settings, explain(&error)))?;
                     let _ = stream.set_nodelay(true);
                     client::connect_stream(config, stream, handler).await
                 }
@@ -142,11 +146,24 @@ impl Connection {
     }
 }
 
-fn unreachable(settings: &HostSettings, reason: impl ToString) -> Error {
+fn unreachable(settings: &HostSettings, reason: impl Into<String>) -> Error {
     Error::Unreachable {
         target: format!("{}:{}", settings.hostname, settings.port),
-        reason: reason.to_string(),
+        reason: reason.into(),
     }
+}
+
+/// Words common network failures ourselves: the system's are long and localised.
+fn explain(error: &io::Error) -> String {
+    const WSAHOST_NOT_FOUND: i32 = 11001;
+    let reason = match error.kind() {
+        ErrorKind::ConnectionRefused => "connection refused",
+        ErrorKind::TimedOut => "no answer",
+        ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable => "no route to the host",
+        _ if error.raw_os_error() == Some(WSAHOST_NOT_FOUND) => "unknown host name",
+        _ => return error.to_string(),
+    };
+    reason.to_owned()
 }
 
 struct ClientHandler {
@@ -183,20 +200,19 @@ impl client::Handler for ClientHandler {
             }
             Verdict::Unknown => {}
         }
-        let trusted = match self.settings.unknown_host_key {
-            UnknownHostKey::Accept => true,
-            UnknownHostKey::Reject => false,
+        match self.settings.unknown_host_key {
+            UnknownHostKey::Accept => {}
+            UnknownHostKey::Reject => return Err(Error::HostKeyRejected(alias.clone())),
             UnknownHostKey::Ask => {
                 let question = HostKeyQuestion {
                     host: alias.clone(),
                     algorithm: key.algorithm().to_string(),
                     fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
                 };
-                self.prompter.trust_host_key(question).await
+                if !self.prompter.trust_host_key(question).await {
+                    return Err(Error::Cancelled);
+                }
             }
-        };
-        if !trusted {
-            return Err(Error::HostKeyRejected(alias.clone()));
         }
         self.host_keys.remember(hostname, *port, key)?;
         Ok(true)

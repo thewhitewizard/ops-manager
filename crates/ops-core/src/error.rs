@@ -20,7 +20,7 @@ pub enum Error {
     )]
     HostKeyChanged { host: String, file: String },
 
-    #[error("The host key of {0} was not accepted")]
+    #[error("{0} is not a known host, and StrictHostKeyChecking forbids adding it")]
     HostKeyRejected(String),
 
     #[error("{host} refused to authenticate {user} (tried: {tried})")]

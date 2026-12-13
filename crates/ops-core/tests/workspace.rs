@@ -281,12 +281,11 @@ async fn goes_through_jump_hosts() {
 #[tokio::test]
 async fn refuses_untrusted_and_changed_host_keys() {
     let bench = Bench::new(Scripted::default()).await;
-    for alias in ["web", "strict"] {
-        assert!(matches!(
-            bench.open(alias).await,
-            Err(Error::HostKeyRejected(_))
-        ));
-    }
+    assert!(matches!(bench.open("web").await, Err(Error::Cancelled)));
+    assert!(matches!(
+        bench.open("strict").await,
+        Err(Error::HostKeyRejected(_))
+    ));
     assert_eq!(bench.questions(), 1, "strict hosts must not ask");
 
     let impostor = generate_key().public_key().to_openssh().unwrap();

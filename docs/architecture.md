@@ -3,7 +3,8 @@
 ```
 src/                 Interface: Vue 3 and xterm.js
 src-tauri/           Desktop shell: exposes the core as commands
-crates/ops-core/     SSH configuration, connections, shells, Docker, commands, routines, assistant
+crates/ops-core/     SSH configuration, connections, shells, Docker, commands, routines,
+                     assistant, tunnels
 crates/ops-demo/     Local SSH server with a fake Docker engine
 ```
 
@@ -12,9 +13,9 @@ nothing about Tauri, so it can be tested alone and reused by a command line or a
 
 ## Core
 
-`Workspace` is the entry point. Each host has at most one connection, created by its first shell.
-Shells hold a reference to it, and it closes with the last one. Listing containers uses an existing
-connection and never opens one.
+`Workspace` is the entry point. Each host has at most one connection, created by its first shell
+or tunnel. They hold a reference to it, and it closes with the last one. Listing containers uses an
+existing connection and never opens one.
 
 The core asks questions (unknown host key, passphrase, password) through the `Prompter` trait and
 delivers output through the `Screen` trait. The desktop shell implements both.
@@ -23,6 +24,20 @@ Disk space comes from `df`, without the `overlay` mounts: there is one for each 
 report the disk below. What Docker stores comes from `docker system df`, asked every 15 minutes at
 most because the server has to measure its volumes. Shared layers can make it exceed the used
 space; the interface then scales it down.
+
+### Tunnels
+
+`Tunnels` listens on both loopback addresses and opens one `direct-tcpip` channel for each local
+connection. A port the container does not publish is reached through the address of the container,
+read with `docker inspect` by name: the name stays when Compose creates the container again.
+
+- A tunnel holds its host's connection. When it is lost, the next local connection opens it again
+  with a prompter that declines every question, and not more than once every 10 seconds.
+- `russh` lets the host send more before a channel has been read, and reads channels in turn: one
+  that is not read ends up blocking the whole connection, shells included. Each tunnelled connection
+  therefore has a 32 MiB buffer, and is closed when it is full and not read at all for 3 seconds.
+- Windows lets two programs listen on the same port at different addresses. A port is only used when
+  it is free on all of them, so a tunnel never hides a local server.
 
 ### tmux windows
 

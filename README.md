@@ -5,7 +5,7 @@ shells as you need in the middle, and the Docker containers of the current host 
 
 ![Three shells on one host, next to its containers](docs/screenshot.png)
 
-Ops Manager is young (0.7). It is developed and tested on Windows; the code is meant to be portable
+Ops Manager is young (0.8). It is developed and tested on Windows; the code is meant to be portable
 to macOS and Linux, but neither has been tried yet.
 
 ## What it does
@@ -15,7 +15,10 @@ to macOS and Linux, but neither has been tried yet.
 - **Opens several shells per host** in tabs and splits, over a single SSH connection: only the first
   one authenticates.
 - **Shows containers** grouped by Compose project, with health and published ports. Follow logs or
-  open a shell in one click. It calls `docker`, then `sudo -n docker` if your account needs it.
+  open a shell in one click. Start, stop or restart a container or a whole project from the
+  right-click menu. It calls `docker`, then `sudo -n docker` if your account needs it.
+- **Opens tunnels** to the ports of a host or of its containers, published or not: one click and
+  Grafana is in your browser.
 - **Keeps programs running** in tmux sessions: list them, open them in tabs or splits, create and end
   them. Closing a tab, or losing the connection, leaves them running.
 - **Starts Claude Code** on your hosts, in tmux: a new conversation, a past one, or a Remote Control
@@ -44,6 +47,19 @@ suggests one command at a time. You can edit it, run it, or just answer somethin
 
 Your messages, the name of the host in your SSH configuration and the outputs you send go to
 Anthropic.
+
+### Tunnels
+
+Hover a container and press the arrow, or right-click it, to open one of its ports. Web pages open in
+your browser. For a database, the Tunnels view gives the local address to use, such as
+`localhost:5432`. With **+**, reach any port of a host, or of a machine behind it.
+
+- A tunnel uses the same port number on your computer. When it is taken, it adds 10000: 15432 for 5432.
+- Only your computer can use it: nothing is published, on the host or on your network.
+- It does not need an open shell, and connects again by itself after a network cut. It never asks for
+  a password on its own: open a shell on the host if it needs one.
+- Tunnels close with the window.
+- A download left paused for long is cut, as it would freeze the shells of the same host.
 
 ### Commands
 
@@ -94,7 +110,7 @@ Supported options: `Host` (with patterns), `HostName`, `User`, `Port`, `Identity
 `PubkeyAuthentication`, `PasswordAuthentication`, `KbdInteractiveAuthentication`,
 `ServerAliveInterval`, `Include` and `Match all`.
 
-Not supported yet: `ProxyCommand`, other `Match` conditions, agent forwarding, port forwarding and
+Not supported yet: `ProxyCommand`, other `Match` conditions, agent forwarding, `LocalForward` and
 certificates. Other options are ignored.
 
 Security choices:

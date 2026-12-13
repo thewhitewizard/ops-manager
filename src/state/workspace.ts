@@ -1,0 +1,158 @@
+import { computed, reactive } from "vue";
+import type { Container, Program } from "../ipc";
+import {
+  neighbour,
+  panesOf,
+  removePane,
+  resizeSplit,
+  single,
+  splitPane,
+  type Axis,
+  type Direction,
+  type Layout,
+} from "../model/layout";
+
+export type PaneStatus = "connecting" | "open" | "ended";
+
+export interface Pane {
+  id: number;
+  alias: string;
+  program: Program;
+  /** Container name for container programs, host name otherwise. */
+  title: string;
+  status: PaneStatus;
+}
+
+export interface Tab {
+  id: number;
+  layout: Layout;
+  activePane: number;
+}
+
+/** Where a new terminal goes. */
+export type Placement = "tab" | Axis;
+
+const state = reactive({
+  tabs: [] as Tab[],
+  panes: new Map<number, Pane>(),
+  activeTab: null as number | null,
+});
+
+let lastId = 0;
+const nextId = () => ++lastId;
+
+export const tabs = computed(() => state.tabs);
+export const panes = computed(() => [...state.panes.values()]);
+export const activeTab = computed(() => state.tabs.find((tab) => tab.id === state.activeTab));
+export const activePane = computed(() => {
+  const tab = activeTab.value;
+  return tab && state.panes.get(tab.activePane);
+});
+
+export function paneOf(id: number): Pane | undefined {
+  return state.panes.get(id);
+}
+
+export function openHost(alias: string, placement: Placement = "tab") {
+  open({ alias, title: alias, program: { type: "loginShell" } }, placement);
+}
+
+export function openContainer(
+  alias: string,
+  container: Container,
+  type: "containerLogs" | "containerShell",
+  placement: Placement = "tab",
+) {
+  const program: Program = { type, container: container.id };
+  open({ alias, title: container.name, program }, placement);
+}
+
+/** Opens another shell on the host of the active pane. */
+export function duplicateActive(placement: Placement) {
+  if (activePane.value) openHost(activePane.value.alias, placement);
+}
+
+function open(pane: Pick<Pane, "alias" | "title" | "program">, placement: Placement) {
+  const id = nextId();
+  state.panes.set(id, { ...pane, id, status: "connecting" });
+  const tab = activeTab.value;
+  if (placement !== "tab" && tab) {
+    tab.layout = splitPane(tab.layout, tab.activePane, placement, id, nextId());
+    tab.activePane = id;
+    return;
+  }
+  const added: Tab = { id: nextId(), layout: single(id), activePane: id };
+  const position = state.tabs.findIndex((existing) => existing.id === state.activeTab);
+  state.tabs.splice(position < 0 ? state.tabs.length : position + 1, 0, added);
+  state.activeTab = added.id;
+}
+
+export function setStatus(pane: number, status: PaneStatus) {
+  const target = state.panes.get(pane);
+  if (target) target.status = status;
+}
+
+export function activateTab(id: number) {
+  state.activeTab = id;
+}
+
+export function activatePane(id: number) {
+  const tab = activeTab.value;
+  if (tab && panesOf(tab.layout).includes(id)) tab.activePane = id;
+}
+
+export function cycleTabs(step: 1 | -1) {
+  const { tabs, activeTab } = state;
+  if (tabs.length === 0) return;
+  const index = tabs.findIndex((tab) => tab.id === activeTab);
+  state.activeTab = tabs[(index + step + tabs.length) % tabs.length]!.id;
+}
+
+export function moveFocus(direction: Direction) {
+  const tab = activeTab.value;
+  const target = tab && neighbour(tab.layout, tab.activePane, direction);
+  if (tab && target !== null && target !== undefined) tab.activePane = target;
+}
+
+export function moveTab(id: number, position: number) {
+  const from = state.tabs.findIndex((tab) => tab.id === id);
+  if (from < 0 || from === position) return;
+  const [tab] = state.tabs.splice(from, 1);
+  state.tabs.splice(position, 0, tab!);
+}
+
+export function resize(tab: Tab, split: number, ratio: number) {
+  tab.layout = resizeSplit(tab.layout, split, ratio);
+}
+
+export function closePane(id: number) {
+  const tab = state.tabs.find((candidate) => panesOf(candidate.layout).includes(id));
+  if (!tab) return;
+  const order = panesOf(tab.layout);
+  const layout = removePane(tab.layout, id);
+  state.panes.delete(id);
+  if (!layout) {
+    dropTab(tab.id);
+    return;
+  }
+  tab.layout = layout;
+  if (tab.activePane === id) {
+    const index = order.indexOf(id);
+    tab.activePane = order[index - 1] ?? order[index + 1]!;
+  }
+}
+
+export function closeTab(id: number) {
+  const tab = state.tabs.find((candidate) => candidate.id === id);
+  if (!tab) return;
+  for (const pane of panesOf(tab.layout)) state.panes.delete(pane);
+  dropTab(id);
+}
+
+function dropTab(id: number) {
+  const index = state.tabs.findIndex((tab) => tab.id === id);
+  state.tabs.splice(index, 1);
+  if (state.activeTab === id) {
+    state.activeTab = (state.tabs[index] ?? state.tabs[index - 1])?.id ?? null;
+  }
+}

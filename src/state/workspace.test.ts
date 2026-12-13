@@ -1,0 +1,60 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { panesOf } from "../model/layout";
+import {
+  activePane,
+  activeTab,
+  closePane,
+  closeTab,
+  cycleTabs,
+  duplicateActive,
+  moveTab,
+  openHost,
+  panes,
+  tabs,
+} from "./workspace";
+
+const titles = () =>
+  tabs.value.map((tab) =>
+    panesOf(tab.layout).map((id) => panes.value.find((pane) => pane.id === id)!.alias),
+  );
+
+beforeEach(() => {
+  for (const tab of [...tabs.value]) closeTab(tab.id);
+});
+
+describe("workspace", () => {
+  it("opens tabs next to the active one", () => {
+    openHost("a");
+    openHost("b");
+    cycleTabs(-1);
+    openHost("c");
+    expect(titles()).toEqual([["a"], ["c"], ["b"]]);
+    expect(activePane.value!.alias).toBe("c");
+  });
+
+  it("splits the active tab, or opens one when there is none", () => {
+    openHost("a", "row");
+    duplicateActive("column");
+    expect(titles()).toEqual([["a", "a"]]);
+  });
+
+  it("focuses a neighbour when a pane closes, and drops empty tabs", () => {
+    openHost("a");
+    openHost("b", "row");
+    closePane(activePane.value!.id);
+    expect(activePane.value!.alias).toBe("a");
+    closePane(activePane.value!.id);
+    expect(tabs.value).toHaveLength(0);
+    expect(panes.value).toHaveLength(0);
+    expect(activeTab.value).toBeUndefined();
+  });
+
+  it("wraps around and reorders tabs", () => {
+    openHost("a");
+    openHost("b");
+    cycleTabs(1);
+    expect(activePane.value!.alias).toBe("a");
+    moveTab(activeTab.value!.id, 1);
+    expect(titles()).toEqual([["b"], ["a"]]);
+  });
+});

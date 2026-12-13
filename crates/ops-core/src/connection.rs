@@ -130,14 +130,16 @@ impl Connection {
 
     /// Runs a short command and collects its output.
     pub async fn exec(&self, command: &str) -> Result<Output> {
+        self.exec_within(EXEC_TIMEOUT, command).await
+    }
+
+    pub async fn exec_within(&self, limit: Duration, command: &str) -> Result<Output> {
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
         let run = self.run(command, |stream, bytes| match stream {
             Stream::Out => stdout.extend_from_slice(bytes),
             Stream::Error => stderr.extend_from_slice(bytes),
         });
-        let status = timeout(EXEC_TIMEOUT, run)
-            .await
-            .map_err(|_| Error::Timeout)??;
+        let status = timeout(limit, run).await.map_err(|_| Error::Timeout)??;
         Ok(Output {
             status,
             stdout: String::from_utf8_lossy(&stdout).into_owned(),

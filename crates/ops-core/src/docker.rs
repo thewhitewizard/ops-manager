@@ -1,6 +1,6 @@
 //! Containers of a remote Docker engine, read through its command line.
 
-use std::fmt;
+use std::{fmt, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::OnceCell;
@@ -20,6 +20,8 @@ const LIST: &str = concat!(
 );
 const ROOT: &str = "info --format '{{.DockerRootDir}}'";
 const USAGE: &str = "system df --format '{{json .}}'";
+/// Docker walks through its volumes to measure them.
+const USAGE_TIMEOUT: Duration = Duration::from_secs(120);
 const LOG_LINES: u32 = 500;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,7 +114,9 @@ impl Engine {
         let access = self.access(connection).await?;
         let root = connection.exec(&access.command(ROOT)).await?;
         ensure_success(&root)?;
-        let usage = connection.exec(&access.command(USAGE)).await?;
+        let usage = connection
+            .exec_within(USAGE_TIMEOUT, &access.command(USAGE))
+            .await?;
         ensure_success(&usage)?;
         Ok(DockerUsage {
             root: root.stdout.trim().to_owned(),

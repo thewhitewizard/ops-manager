@@ -1,5 +1,6 @@
 import { reactive } from "vue";
 import { listContainers, toCommandError, type Container } from "../ipc";
+import { withRetry } from "../model/retry";
 
 export interface ContainerList {
   containers: Container[];
@@ -24,7 +25,7 @@ export async function refreshContainers(alias: string) {
   if (list.loading) return;
   list.loading = true;
   try {
-    list.containers = await listContainers(alias);
+    list.containers = await withRetry(() => listContainers(alias));
     list.error = "";
   } catch (error) {
     list.error = toCommandError(error).message;

@@ -35,7 +35,7 @@ function refresh() {
 
 function refreshAll() {
   refresh();
-  if (connected.value) void refreshStorage(props.alias, true);
+  if (connected.value) refreshStorage(props.alias, true);
 }
 
 let timer = 0;

@@ -15,7 +15,7 @@ import { preferences } from "../state/preferences";
 import DiskBar from "./DiskBar.vue";
 import Icon from "./Icon.vue";
 
-const REFRESH_MS = 60_000;
+const CHECK_MS = 5000;
 const LABELS: Record<Part, string> = {
   images: "Docker images",
   volumes: "Docker volumes",
@@ -46,12 +46,12 @@ const partsOf = (disk: Disk) =>
   segmentsOf(disk, disk === dockerDisk.value ? storage.value?.docker : undefined);
 
 function refresh() {
-  if (props.connected && document.visibilityState === "visible") void refreshStorage(props.alias);
+  if (props.connected && document.visibilityState === "visible") refreshStorage(props.alias);
 }
 
 let timer = 0;
 onMounted(() => {
-  timer = window.setInterval(refresh, REFRESH_MS);
+  timer = window.setInterval(refresh, CHECK_MS);
   document.addEventListener("visibilitychange", refresh);
 });
 onBeforeUnmount(() => {

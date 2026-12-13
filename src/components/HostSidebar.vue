@@ -6,6 +6,7 @@ import { addressOf, hostList, matchHosts } from "../state/hosts";
 import { openMenu } from "../state/interface";
 import { preferences } from "../state/preferences";
 import { activePane, openHost, panes } from "../state/workspace";
+import AppLogo from "./AppLogo.vue";
 import ResizeHandle from "./ResizeHandle.vue";
 
 const query = ref("");
@@ -44,6 +45,7 @@ function moveSelection(event: KeyboardEvent) {
 <template>
   <aside class="sidebar" :style="{ width: `${preferences.sidebarWidth}px` }" aria-label="Hosts">
     <header data-tauri-drag-region :class="{ mac: isMac }">
+      <AppLogo v-if="!isMac" />
       <h1 data-tauri-drag-region>Hosts</h1>
     </header>
     <div class="filter">
@@ -107,6 +109,7 @@ header {
   display: flex;
   align-items: center;
   flex: none;
+  gap: 9px;
   height: var(--bar-height);
   padding: 0 14px;
 }

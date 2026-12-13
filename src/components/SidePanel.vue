@@ -1,18 +1,22 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { preferences } from "../state/preferences";
 import { activePane } from "../state/workspace";
 import CommandList from "./CommandList.vue";
 import ContainerList from "./ContainerList.vue";
+import IconButton from "./IconButton.vue";
 import ResizeHandle from "./ResizeHandle.vue";
 import RoutineList from "./RoutineList.vue";
 import SessionList from "./SessionList.vue";
 
 const VIEWS = [
-  ["containers", "Containers"],
-  ["sessions", "Sessions"],
-  ["commands", "Commands"],
-  ["routines", "Routines"],
+  ["containers", "Containers", "containers"],
+  ["sessions", "Sessions", "session"],
+  ["commands", "Commands", "bookmark"],
+  ["routines", "Routines", "clock"],
 ] as const;
+
+const title = computed(() => VIEWS.find(([view]) => view === preferences.panel)?.[1]);
 </script>
 
 <template>
@@ -24,18 +28,19 @@ const VIEWS = [
       :max="560"
       label="Resize side panel"
     />
-    <nav>
-      <button
-        v-for="[view, label] in VIEWS"
-        :key="view"
-        type="button"
-        :aria-pressed="preferences.panel === view"
-        @mousedown.prevent
-        @click="preferences.panel = view"
-      >
-        {{ label }}
-      </button>
-    </nav>
+    <header>
+      <h2>{{ title }}</h2>
+      <nav aria-label="Side panel views">
+        <IconButton
+          v-for="[view, label, icon] in VIEWS"
+          :key="view"
+          :icon="icon"
+          :label="label"
+          :pressed="preferences.panel === view"
+          @click="preferences.panel = view"
+        />
+      </nav>
+    </header>
     <CommandList v-if="preferences.panel === 'commands'" />
     <RoutineList v-else-if="preferences.panel === 'routines'" />
     <p v-else-if="!activePane" class="none">
@@ -60,26 +65,25 @@ const VIEWS = [
   background: var(--surface-chrome);
 }
 
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 6px 8px 4px 14px;
+}
+
+h2 {
+  font-weight: 600;
+}
+
 nav {
   display: flex;
-  flex: none;
-  padding: 7px 9px 3px;
+  gap: 2px;
 }
 
-nav button {
-  height: 26px;
-  padding: 0 5px;
-  border-radius: var(--radius);
-  color: var(--text-faint);
-}
-
-nav button:hover {
-  color: var(--text);
-}
-
-nav button[aria-pressed="true"] {
-  color: var(--text);
-  font-weight: 600;
+nav [aria-pressed="true"] {
+  background: var(--selected);
 }
 
 .none {

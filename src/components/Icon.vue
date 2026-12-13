@@ -1,7 +1,9 @@
 <script setup lang="ts">
 const SHAPES = {
   assistant: "M2.5 3h11v8H8l-3 2.5V11H2.5zM5.5 6h5M5.5 8.2h3",
+  bookmark: "M4 2.5h8v11l-4-3-4 3z",
   claude: "M8 2.5v11M3.2 5.2l9.6 5.6M12.8 5.2l-9.6 5.6",
+  clock: "M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM8 4.8V8l2.2 1.6",
   close: "M4.5 4.5l7 7M11.5 4.5l-7 7",
   containers: "M2.5 5.5L8 2.5l5.5 3v5L8 13.5l-5.5-3zM2.5 5.5L8 8.5l5.5-3M8 8.5v5",
   down: "M4 6.5l4 4 4-4",

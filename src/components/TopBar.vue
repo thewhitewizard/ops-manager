@@ -2,6 +2,7 @@
 import { isMac, openPalette, shortcutLabel } from "../shortcuts";
 import { preferences, toggleAssistant, togglePanel } from "../state/preferences";
 import { activePane, duplicateActive } from "../state/workspace";
+import AppLogo from "./AppLogo.vue";
 import IconButton from "./IconButton.vue";
 import TabStrip from "./TabStrip.vue";
 import WindowControls from "./WindowControls.vue";
@@ -9,6 +10,7 @@ import WindowControls from "./WindowControls.vue";
 
 <template>
   <header class="bar" :class="{ mac: isMac && !preferences.sidebarVisible }" data-tauri-drag-region>
+    <AppLogo v-if="!isMac && !preferences.sidebarVisible" class="logo" />
     <IconButton
       icon="sidebar"
       :label="`Toggle hosts (${shortcutLabel('B')})`"
@@ -64,6 +66,11 @@ import WindowControls from "./WindowControls.vue";
 
 .bar.mac {
   padding-left: 80px;
+}
+
+/* Same place as in the hosts sidebar, so it stays still when the sidebar is toggled. */
+.logo {
+  margin: 0 5px 0 6px;
 }
 
 .space {

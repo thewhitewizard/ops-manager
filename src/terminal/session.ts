@@ -39,10 +39,13 @@ export class TerminalSession {
   private webgl: WebglAddon | null = null;
   private shell: number | null = null;
   /**
-   * Input produced before the shell's identifier is known. Some programs query
-   * the terminal as soon as they start and hang without its answer.
+   * Input not sent yet. It also holds what is produced before the shell's
+   * identifier is known: some programs query the terminal as soon as they
+   * start and hang without its answer.
    */
-  private early: string[] | null = null;
+  private input = "";
+  private sending = false;
+  private accepting = false;
   /** Distinguishes the current connection from those it replaced. */
   private attempt = 0;
   private unreported = 0;
@@ -77,8 +80,9 @@ export class TerminalSession {
     this.terminal.unicode.activeVersion = "11";
     this.terminal.attachCustomKeyEventHandler((event) => this.handleKey(event));
     this.terminal.onData((data) => {
-      if (this.shell !== null) void writeShell(this.shell, data);
-      else this.early?.push(data);
+      if (!this.accepting) return;
+      this.input += data;
+      void this.sendInput();
     });
     this.terminal.onResize(() => this.scheduleResize());
   }
@@ -125,7 +129,7 @@ export class TerminalSession {
     this.detach();
     const attempt = ++this.attempt;
     const isCurrent = () => attempt === this.attempt;
-    this.early = [];
+    this.accepting = true;
     const { cols, rows } = this.terminal;
     try {
       const shell = await openShell(
@@ -138,6 +142,7 @@ export class TerminalSession {
           },
           exit: (exit) => {
             if (!isCurrent()) return;
+            this.accepting = false;
             // Writes are queued: wait for the last output to be on screen.
             this.terminal.write("", () => {
               if (isCurrent()) this.events.exited(exit);
@@ -150,21 +155,23 @@ export class TerminalSession {
         return;
       }
       this.shell = shell;
-      if (this.early.length) void writeShell(shell, this.early.join(""));
+      void this.sendInput();
       this.sendSize();
-      this.events.connected();
+      // A short program may already be over.
+      if (this.accepting) this.events.connected();
     } catch (error) {
-      if (isCurrent()) this.events.failed(toCommandError(error));
+      if (!isCurrent()) return;
+      this.accepting = false;
+      this.events.failed(toCommandError(error));
     }
-    if (isCurrent()) this.early = null;
   }
 
   /** Starts over on a clean line, keeping what is already on screen. */
   reconnect() {
-    // Full-screen programs may have left the terminal in a special mode.
-    this.terminal.write(
-      "\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?2004l\x1b[?25h\x1b[0m\r\n",
-    );
+    // Full-screen programs may have left the terminal in a special mode. Leaving
+    // the alternate screen from the normal one would move the cursor.
+    if (this.terminal.buffer.active.type === "alternate") this.terminal.write("\x1b[?1049l");
+    this.terminal.write("\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?2004l\x1b[?25h\x1b[0m\r\n");
     return this.connect();
   }
 
@@ -195,7 +202,21 @@ export class TerminalSession {
     clearTimeout(this.resizeTimer);
     if (this.shell !== null) void closeShell(this.shell);
     this.shell = null;
+    this.accepting = false;
+    this.input = "";
     this.unreported = 0;
+  }
+
+  /** Sends input one request at a time, so that keys arrive in order. */
+  private async sendInput() {
+    if (this.sending) return;
+    this.sending = true;
+    while (this.shell !== null && this.input) {
+      const data = this.input;
+      this.input = "";
+      await writeShell(this.shell, data);
+    }
+    this.sending = false;
   }
 
   private print(bytes: Uint8Array) {

@@ -18,7 +18,7 @@ onBeforeUnmount(() => stopListening?.());
 </script>
 
 <template>
-  <div class="controls">
+  <div class="controls" @mousedown.prevent>
     <button type="button" aria-label="Minimize" tabindex="-1" @click="appWindow.minimize()">
       <svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg>
     </button>

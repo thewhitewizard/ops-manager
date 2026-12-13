@@ -13,8 +13,8 @@ async fn a_command_gives_its_output_and_status() {
     let bench = Bench::new(trusting()).await;
     let assistant = Assistant::default();
     for (script, output, status) in [
-        ("echo hello", "hello\n", 0),
-        ("nope", "command not found\n", 127),
+        ("echo hello", "hello", 0),
+        ("nope", "command not found", 127),
     ] {
         let outcome = assistant.run(&bench.workspace, "web", script).await;
         let expected = Outcome {

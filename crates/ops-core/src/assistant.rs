@@ -299,8 +299,9 @@ fn instructions(alias: &str) -> String {
          You cannot run anything. To look at the host or change it, suggest a command: end your \
          reply with one fenced code block whose language is `run`, holding only that command. The \
          user reads it, may edit it, runs it if they agree, and may send you its output in their \
-         next message. Suggest one command per reply, the smallest useful step, and none once the \
-         question is answered. Never claim to have seen something you were not sent. \
+         next message. Suggest one command per reply, and none once the question is answered. Keep it \
+         short enough to be approved at a glance: one simple command, perhaps with a pipe, never a \
+         script with conditions or several steps. If it fails, adapt in the next reply. Never claim to have seen something you were not sent. \
          Commands run without a terminal and without input, as the user's account: nothing \
          interactive, no pager, no endless output (bound logs with --tail or -n), and `sudo -n` \
          when root is needed. Only look until the cause is known. Before a command that changes or \
@@ -351,10 +352,14 @@ impl Excerpt {
     fn finish(self) -> String {
         let tail = Vec::from(self.tail);
         if self.dropped == 0 {
-            return plain(&[self.head, tail].concat());
+            return plain(&[self.head, tail].concat()).trim_end().to_owned();
         }
         let (head, tail) = (plain(&self.head), plain(&tail));
-        format!("{head}\n[{} bytes left out]\n{tail}", self.dropped)
+        format!(
+            "{head}\n[{} bytes left out]\n{}",
+            self.dropped,
+            tail.trim_end()
+        )
     }
 }
 

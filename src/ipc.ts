@@ -178,6 +178,13 @@ export interface Size {
   rows: number;
 }
 
+/** How a command suggested by the assistant ended. */
+export interface CommandOutcome {
+  output: string;
+  /** Null when the user stopped waiting for it. */
+  status: number | null;
+}
+
 export function toCommandError(error: unknown): CommandError {
   if (typeof error === "object" && error && "message" in error) {
     return { cancelled: false, ...(error as { message: string }) };
@@ -326,4 +333,29 @@ export function openResults(id: number): Promise<void> {
 
 export function onRoutinesChanged(handler: () => void): Promise<UnlistenFn> {
   return listen("routines-changed", handler);
+}
+
+/** Resolves to the whole reply; `onText` gets it piece by piece. */
+export function askAssistant(
+  alias: string,
+  message: string,
+  fresh: boolean,
+  onText: (text: string) => void,
+): Promise<string> {
+  const text = new Channel<string>(onText);
+  return invoke("ask_assistant", { alias, message, fresh, text });
+}
+
+/** Runs a command the user approved. */
+export function runSuggestion(alias: string, script: string): Promise<CommandOutcome> {
+  return invoke("run_suggestion", { alias, script });
+}
+
+/** Interrupts the reply or the command in progress. */
+export function stopAssistant(alias: string): Promise<void> {
+  return invoke("stop_assistant", { alias });
+}
+
+export function forgetAssistant(alias: string): Promise<void> {
+  return invoke("forget_assistant", { alias });
 }

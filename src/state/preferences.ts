@@ -8,6 +8,9 @@ const defaults = {
   sidebarWidth: 228,
   panelVisible: true,
   panelWidth: 300,
+  /** Takes the place of the side panel. */
+  assistantVisible: false,
+  assistantWidth: 380,
   diskDetails: false,
   remoteControl: true,
   panel: "containers" as "containers" | "sessions" | "commands" | "routines",
@@ -25,6 +28,15 @@ function stored(): Partial<typeof defaults> {
 export const preferences = reactive({ ...defaults, ...stored() });
 
 watch(preferences, (value) => localStorage.setItem(STORAGE_KEY, JSON.stringify(value)));
+
+export function togglePanel() {
+  preferences.panelVisible = preferences.assistantVisible || !preferences.panelVisible;
+  preferences.assistantVisible = false;
+}
+
+export function toggleAssistant() {
+  preferences.assistantVisible = !preferences.assistantVisible;
+}
 
 export function changeFontSize(step: 1 | -1 | 0) {
   const size = step === 0 ? FONT_SIZES.initial : preferences.fontSize + step;

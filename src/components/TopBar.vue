@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { isMac, openPalette, shortcutLabel } from "../shortcuts";
-import { preferences } from "../state/preferences";
+import { preferences, toggleAssistant, togglePanel } from "../state/preferences";
 import { activePane, duplicateActive } from "../state/workspace";
 import IconButton from "./IconButton.vue";
 import TabStrip from "./TabStrip.vue";
@@ -35,10 +35,16 @@ import WindowControls from "./WindowControls.vue";
       @click="duplicateActive('column')"
     />
     <IconButton
+      icon="assistant"
+      :label="`Toggle assistant (${shortcutLabel('I')})`"
+      :pressed="preferences.assistantVisible"
+      @click="toggleAssistant"
+    />
+    <IconButton
       icon="panel"
       :label="`Toggle side panel (${shortcutLabel('J')})`"
-      :pressed="preferences.panelVisible"
-      @click="preferences.panelVisible = !preferences.panelVisible"
+      :pressed="preferences.panelVisible && !preferences.assistantVisible"
+      @click="togglePanel"
     />
     <WindowControls v-if="!isMac" />
   </header>

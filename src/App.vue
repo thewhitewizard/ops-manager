@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AssistantPanel from "./components/AssistantPanel.vue";
 import CommandEditor from "./components/CommandEditor.vue";
 import CommandPalette from "./components/CommandPalette.vue";
 import ContextMenu from "./components/ContextMenu.vue";
@@ -32,7 +33,8 @@ import { tabs } from "./state/workspace";
           <PaneArea v-for="tab in tabs" :key="tab.id" :tab="tab" />
           <WelcomeView v-if="tabs.length === 0" />
         </main>
-        <SidePanel v-if="preferences.panelVisible" />
+        <AssistantPanel v-if="preferences.assistantVisible" />
+        <SidePanel v-else-if="preferences.panelVisible" />
       </div>
     </div>
     <HostPalette v-if="overlay.palette === 'hosts'" />

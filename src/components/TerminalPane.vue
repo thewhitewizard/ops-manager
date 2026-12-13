@@ -102,6 +102,13 @@ watch(covered, async (busy) => {
   if (!busy && props.active) focus();
 });
 watch(
+  () => preferences.assistantVisible,
+  async (visible) => {
+    await nextTick();
+    if (!visible && props.active) focus();
+  },
+);
+watch(
   () => props.pane.scripts.length,
   () => {
     for (const script of takeScripts(props.pane.id)) {

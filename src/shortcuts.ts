@@ -1,5 +1,5 @@
 import { covered, overlay } from "./state/interface";
-import { changeFontSize, preferences } from "./state/preferences";
+import { changeFontSize, preferences, toggleAssistant, togglePanel } from "./state/preferences";
 import {
   activateTab,
   activePane,
@@ -27,7 +27,8 @@ const actions: Record<string, Action> = {
   w: () => activePane.value && closePane(activePane.value.id),
   f: () => (overlay.searchingPane = activePane.value?.id ?? null),
   b: () => (preferences.sidebarVisible = !preferences.sidebarVisible),
-  j: () => (preferences.panelVisible = !preferences.panelVisible),
+  j: togglePanel,
+  i: toggleAssistant,
   arrowleft: () => moveFocus("left"),
   arrowright: () => moveFocus("right"),
   arrowup: () => moveFocus("up"),

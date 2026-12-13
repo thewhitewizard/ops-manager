@@ -110,7 +110,11 @@ pub fn answer(command: &str, needs_sudo: bool) -> Option<Reply> {
             status: 0,
         },
         "ps" => Reply::Text {
-            text: list(),
+            text: if arguments.contains("json") {
+                list()
+            } else {
+                table()
+            },
             status: 0,
         },
         "info" => Reply::Text {
@@ -121,7 +125,13 @@ pub fn answer(command: &str, needs_sudo: bool) -> Option<Reply> {
             text: USAGE.into(),
             status: 0,
         },
-        "logs" => Reply::Logs(name_of(arguments.rsplit(' ').next()?)),
+        "logs" if arguments.contains(" --follow ") || arguments.contains(" -f ") => {
+            Reply::Logs(name_of(arguments))
+        }
+        "logs" => Reply::Text {
+            text: recent_logs(&name_of(arguments)),
+            status: 0,
+        },
         "exec" => Reply::Shell,
         _ => Reply::Error {
             text: "unknown docker command\n",
@@ -150,14 +160,44 @@ fn list() -> String {
         .collect()
 }
 
+/// What a person sees, whatever the format asked for.
+fn table() -> String {
+    let rows = CONTAINERS.iter().map(|container| {
+        let Fixture {
+            name,
+            image,
+            status,
+            ..
+        } = container;
+        format!("{name:<20} {image:<34} {status}\n")
+    });
+    let header = format!("{:<20} {:<34} STATUS\n", "NAMES", "IMAGE");
+    std::iter::once(header).chain(rows).collect()
+}
+
+fn recent_logs(name: &str) -> String {
+    if name == "node-exporter" {
+        "level=INFO msg=\"Starting node_exporter\" version=1.9.1\n\
+         level=ERROR msg=\"listen tcp :9100: bind: address already in use\"\n"
+            .repeat(5)
+    } else {
+        format!("{name} | 200 GET /health 1ms\n").repeat(5)
+    }
+}
+
 fn id(index: usize) -> String {
     format!("{:064x}", 0xc0ff_ee00_usize + index)
 }
 
-fn name_of(wanted: &str) -> String {
+/// The container named in a command line, by name or identifier.
+fn name_of(arguments: &str) -> String {
     CONTAINERS
         .iter()
         .enumerate()
-        .find(|(index, _)| id(*index) == wanted)
+        .find(|(index, container)| {
+            arguments
+                .split(' ')
+                .any(|word| word == container.name || word == id(*index))
+        })
         .map_or_else(|| "unknown".into(), |(_, container)| container.name.into())
 }

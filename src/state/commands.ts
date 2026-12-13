@@ -62,6 +62,11 @@ export function rememberValues(alias: string, values: Record<string, string>) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
 }
 
+/** The value to start from: never a guess, as the command may be destructive. */
+export function lastValue(alias: string, variable: string): string {
+  return remembered()[keyOf(alias, variable)]?.[0] ?? "";
+}
+
 /** Likely values of a variable: the last ones, then what runs on the host. */
 export function suggestValues(alias: string, variable: string): string[] {
   const { containers } = containersOf(alias);

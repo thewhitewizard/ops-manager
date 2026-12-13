@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { renderScript, type ListedCommand } from "../ipc";
-import { rememberValues, suggestValues } from "../state/commands";
+import { lastValue, rememberValues, suggestValues } from "../state/commands";
 import { hostList } from "../state/hosts";
 import { overlay } from "../state/interface";
 import { newRoutine } from "../state/routines";
@@ -30,7 +30,7 @@ const place = computed(() => {
 watch(
   alias,
   (host) => {
-    for (const name of props.command.variables) values[name] = suggestValues(host, name)[0] ?? "";
+    for (const name of props.command.variables) values[name] = lastValue(host, name);
   },
   { immediate: true },
 );
@@ -83,7 +83,7 @@ async function submit() {
         autocomplete="off"
         @focus="($event.target as HTMLInputElement).select()"
       />
-      <div v-if="suggestValues(alias, name).length > 1" class="suggestions">
+      <div v-if="suggestValues(alias, name).length" class="suggestions">
         <button
           v-for="value in suggestValues(alias, name).slice(0, MAX_SUGGESTIONS)"
           :key="value"

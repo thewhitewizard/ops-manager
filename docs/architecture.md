@@ -34,6 +34,14 @@ windows stay. These sessions are left out of the list.
 A host without tmux is not an error: the list is then `None`, and the interface tells how to install
 it.
 
+### Claude Code
+
+Claude windows live in a tmux session named `claude`. They run through the user's login shell:
+commands sent over SSH do not read the files that set `PATH`, so `claude` would not be found. A
+conversation leaves a shell behind when it ends; a Remote Control server is started again until its
+window is closed. The kind of a window is kept in the tmux option `@cproj-kind`, shared with the
+`cproj` command line tool, which is not needed.
+
 ### Output flow
 
 1. Everything already received from the server is merged into one message, so a busy program costs

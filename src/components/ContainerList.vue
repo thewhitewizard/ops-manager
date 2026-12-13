@@ -4,10 +4,8 @@ import type { Container } from "../ipc";
 import { groupContainers, healthOf, publishedPorts, shortStatus } from "../model/containers";
 import { containersOf, refreshContainers } from "../state/containers";
 import { openMenu } from "../state/interface";
-import { preferences } from "../state/preferences";
 import { openContainer, type PaneStatus } from "../state/workspace";
 import IconButton from "./IconButton.vue";
-import ResizeHandle from "./ResizeHandle.vue";
 
 const REFRESH_MS = 5000;
 
@@ -66,30 +64,21 @@ function showMenu(event: MouseEvent, container: Container) {
 </script>
 
 <template>
-  <aside
-    class="panel"
-    :style="{ width: `${preferences.containersWidth}px` }"
-    aria-label="Containers"
-  >
-    <ResizeHandle
-      v-model="preferences.containersWidth"
-      edge="left"
-      :min="220"
-      :max="560"
-      label="Resize containers"
-    />
-    <header>
-      <h2 class="truncate">Containers</h2>
-      <span v-if="list.containers.length" class="summary">
-        {{ running }} of {{ list.containers.length }} running
+  <div class="containers">
+    <div class="toolbar">
+      <span>
+        <template v-if="list.containers.length">
+          {{ running }} of {{ list.containers.length }} running
+        </template>
       </span>
       <IconButton
         icon="refresh"
         label="Refresh"
+        small
         :disabled="!connected || list.loading"
         @click="refresh"
       />
-    </header>
+    </div>
 
     <p v-if="list.error && connected" class="note bad">{{ list.error }}</p>
     <p v-else-if="!list.loaded" class="note">
@@ -142,37 +131,12 @@ function showMenu(event: MouseEvent, container: Container) {
         </ul>
       </section>
     </div>
-  </aside>
+  </div>
 </template>
 
 <style scoped>
-.panel {
-  position: relative;
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  border-left: 1px solid var(--line);
-  background: var(--surface-chrome);
-}
-
-header {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 8px;
-  height: 40px;
-  padding: 0 8px 0 14px;
-}
-
-h2 {
-  flex: 1;
-  font-weight: 600;
-}
-
-.summary {
-  color: var(--text-faint);
-  font-size: 12px;
-  white-space: nowrap;
+.containers {
+  display: contents;
 }
 
 .note {
@@ -219,27 +183,6 @@ h3 {
 .container:hover,
 .container:focus-within {
   background: var(--hover);
-}
-
-.light {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--good);
-}
-
-.light.busy {
-  background: var(--warn);
-}
-
-.light.bad {
-  background: var(--bad);
-}
-
-.light.off {
-  background: none;
-  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 22%);
 }
 
 .details {

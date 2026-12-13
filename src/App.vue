@@ -1,16 +1,21 @@
 <script setup lang="ts">
+import CommandEditor from "./components/CommandEditor.vue";
 import CommandPalette from "./components/CommandPalette.vue";
-import ContainerPanel from "./components/ContainerPanel.vue";
 import ContextMenu from "./components/ContextMenu.vue";
+import HostPalette from "./components/HostPalette.vue";
 import HostSidebar from "./components/HostSidebar.vue";
 import PaneArea from "./components/PaneArea.vue";
+import PrepareCommand from "./components/PrepareCommand.vue";
 import QuestionDialog from "./components/QuestionDialog.vue";
+import RoutineEditor from "./components/RoutineEditor.vue";
+import RoutineResults from "./components/RoutineResults.vue";
+import SidePanel from "./components/SidePanel.vue";
 import TopBar from "./components/TopBar.vue";
 import WelcomeView from "./components/WelcomeView.vue";
 import { overlay } from "./state/interface";
 import { preferences } from "./state/preferences";
 import { currentQuestion } from "./state/questions";
-import { activePane, tabs } from "./state/workspace";
+import { tabs } from "./state/workspace";
 </script>
 
 <template>
@@ -23,14 +28,27 @@ import { activePane, tabs } from "./state/workspace";
           <PaneArea v-for="tab in tabs" :key="tab.id" :tab="tab" />
           <WelcomeView v-if="tabs.length === 0" />
         </main>
-        <ContainerPanel
-          v-if="preferences.containersVisible && activePane"
-          :alias="activePane.alias"
-          :status="activePane.status"
-        />
+        <SidePanel v-if="preferences.panelVisible" />
       </div>
     </div>
-    <CommandPalette v-if="overlay.palette" />
+    <HostPalette v-if="overlay.palette === 'hosts'" />
+    <CommandPalette v-if="overlay.palette === 'commands'" />
+    <template v-if="overlay.dialog">
+      <CommandEditor
+        v-if="overlay.dialog.type === 'editCommand'"
+        :command="overlay.dialog.command"
+      />
+      <PrepareCommand
+        v-else-if="overlay.dialog.type === 'prepareCommand'"
+        :command="overlay.dialog.command"
+        :purpose="overlay.dialog.purpose"
+      />
+      <RoutineEditor
+        v-else-if="overlay.dialog.type === 'editRoutine'"
+        :routine="overlay.dialog.routine"
+      />
+      <RoutineResults v-else :routine="overlay.dialog.routine" />
+    </template>
     <ContextMenu v-if="overlay.menu" v-bind="overlay.menu" />
     <QuestionDialog
       v-if="currentQuestion"

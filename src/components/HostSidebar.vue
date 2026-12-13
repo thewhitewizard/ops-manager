@@ -69,7 +69,7 @@ function moveSelection(event: KeyboardEvent) {
           @keydown.enter.prevent="openHost(host.alias)"
           @contextmenu="showMenu($event, host)"
         >
-          <span class="light" :class="{ on: openShells.has(host.alias) }" />
+          <span class="light" :class="{ good: openShells.has(host.alias) }" />
           <span class="names">
             <span class="alias truncate">{{ host.alias }}</span>
             <span class="address truncate">{{ addressOf(host) }}</span>
@@ -148,19 +148,6 @@ h1 {
 
 .host.current {
   background: var(--selected);
-}
-
-.light {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 22%);
-}
-
-.light.on {
-  background: var(--good);
-  box-shadow: none;
 }
 
 .names {

@@ -4,13 +4,17 @@ import "./styles/base.css";
 import { createApp } from "vue";
 import App from "./App.vue";
 import { installShortcuts } from "./shortcuts";
+import { refreshCommands } from "./state/commands";
 import { refreshHosts } from "./state/hosts";
 import { listenForQuestions } from "./state/questions";
+import { followRoutines } from "./state/routines";
 import { FONT_NAME } from "./terminal/theme";
 
 installShortcuts();
 void listenForQuestions();
 void refreshHosts();
+void refreshCommands();
+void followRoutines();
 window.addEventListener("focus", () => void refreshHosts());
 
 // Terminals measure their cells once: the font has to be there first.

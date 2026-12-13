@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Exit } from "../ipc";
-import { overlay } from "../state/interface";
+import { covered, overlay } from "../state/interface";
 import { preferences } from "../state/preferences";
-import { currentQuestion } from "../state/questions";
-import { activatePane, closePane, setStatus, type Pane } from "../state/workspace";
+import {
+  activatePane,
+  closePane,
+  runScript,
+  setStatus,
+  takeScripts,
+  type Pane,
+} from "../state/workspace";
 import { TerminalSession } from "../terminal/session";
 import FindBar from "./FindBar.vue";
 import IconButton from "./IconButton.vue";
@@ -58,7 +64,7 @@ function reconnect() {
 }
 
 function focus() {
-  if (overlay.palette || currentQuestion.value) return;
+  if (covered.value) return;
   if (notice.value) reconnectButton.value?.focus();
   else session.focus();
 }
@@ -91,12 +97,18 @@ watch(
   },
 );
 // Dialogs take the focus away; give it back once they are gone.
+watch(covered, async (busy) => {
+  await nextTick();
+  if (!busy && props.active) focus();
+});
 watch(
-  () => !overlay.palette && !currentQuestion.value,
-  async (free) => {
-    await nextTick();
-    if (free && props.active) focus();
+  () => props.pane.scripts.length,
+  () => {
+    for (const script of takeScripts(props.pane.id)) {
+      if (!session.run(script)) runScript(props.pane.alias, script, "column");
+    }
   },
+  { immediate: true },
 );
 watch(
   () => preferences.fontSize,

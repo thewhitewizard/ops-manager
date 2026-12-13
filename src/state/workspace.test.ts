@@ -10,7 +10,10 @@ import {
   moveTab,
   openHost,
   panes,
+  runScript,
+  setStatus,
   tabs,
+  takeScripts,
 } from "./workspace";
 
 const titles = () =>
@@ -56,5 +59,25 @@ describe("workspace", () => {
     expect(activePane.value!.alias).toBe("a");
     moveTab(activeTab.value!.id, 1);
     expect(titles()).toEqual([["b"], ["a"]]);
+  });
+
+  it("types scripts in the active shell of the right host", () => {
+    openHost("a");
+    const shell = activePane.value!.id;
+    runScript("a", "uptime", "here");
+    expect(panes.value).toHaveLength(1);
+    expect(takeScripts(shell)).toEqual(["uptime"]);
+    expect(takeScripts(shell)).toEqual([]);
+  });
+
+  it("opens a shell for a script when the active one cannot take it", () => {
+    runScript("a", "uptime", "here");
+    expect(titles()).toEqual([["a"]]);
+    setStatus(activePane.value!.id, "ended");
+    runScript("a", "df", "here");
+    expect(titles()).toEqual([["a", "a"]]);
+    expect(activePane.value!.scripts).toEqual(["df"]);
+    runScript("b", "df", "tab");
+    expect(titles()).toEqual([["a", "a"], ["b"]]);
   });
 });

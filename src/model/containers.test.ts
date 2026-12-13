@@ -20,7 +20,7 @@ describe("containers", () => {
   });
 
   it("reads health from the status", () => {
-    expect(healthOf(container("a", "", "running", "Up (healthy)"))).toBe("ok");
+    expect(healthOf(container("a", "", "running", "Up (healthy)"))).toBe("good");
     expect(healthOf(container("a", "", "running", "Up (health: starting)"))).toBe("busy");
     expect(healthOf(container("a", "", "unheard-of"))).toBe("off");
   });

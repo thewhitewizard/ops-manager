@@ -35,10 +35,10 @@ import WindowControls from "./WindowControls.vue";
       @click="duplicateActive('column')"
     />
     <IconButton
-      icon="containers"
-      :label="`Toggle containers (${shortcutLabel('J')})`"
-      :pressed="preferences.containersVisible"
-      @click="preferences.containersVisible = !preferences.containersVisible"
+      icon="panel"
+      :label="`Toggle side panel (${shortcutLabel('J')})`"
+      :pressed="preferences.panelVisible"
+      @click="preferences.panelVisible = !preferences.panelVisible"
     />
     <WindowControls v-if="!isMac" />
   </header>

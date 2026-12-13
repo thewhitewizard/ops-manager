@@ -1,6 +1,6 @@
 import type { Container } from "../ipc";
 
-export type Health = "ok" | "busy" | "bad" | "off";
+export type Health = "good" | "busy" | "bad" | "off";
 
 export interface ContainerGroup {
   /** Compose project, or null for containers started by hand. */
@@ -15,7 +15,7 @@ export interface PublishedPort {
 }
 
 const STATES: Record<string, Health> = {
-  running: "ok",
+  running: "good",
   restarting: "busy",
   created: "busy",
   removing: "busy",
@@ -24,7 +24,7 @@ const STATES: Record<string, Health> = {
   exited: "off",
 };
 
-const HEALTH_ORDER: Health[] = ["bad", "busy", "ok", "off"];
+const HEALTH_ORDER: Health[] = ["bad", "busy", "good", "off"];
 
 export function healthOf(container: Container): Health {
   if (container.status.includes("(unhealthy)")) return "bad";

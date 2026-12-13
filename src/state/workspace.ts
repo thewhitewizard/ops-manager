@@ -21,6 +21,8 @@ export interface Pane {
   /** Container name for container programs, host name otherwise. */
   title: string;
   status: PaneStatus;
+  /** Scripts to type in the shell as soon as it is ready. */
+  scripts: string[];
 }
 
 export interface Tab {
@@ -31,6 +33,9 @@ export interface Tab {
 
 /** Where a new terminal goes. */
 export type Placement = "tab" | Axis;
+
+/** Where a command runs: in the active shell, or in a new one. */
+export type Target = "here" | Placement;
 
 const state = reactive({
   tabs: [] as Tab[],
@@ -67,14 +72,38 @@ export function openContainer(
   open({ alias, title: container.name, program }, placement);
 }
 
+/** Types a script in the active shell, or in a new one. */
+export function runScript(alias: string, script: string, target: Target) {
+  const pane = activePane.value;
+  if (target === "here" && pane?.alias === alias && acceptsScripts(pane)) {
+    pane.scripts.push(script);
+    return;
+  }
+  const placement = target === "here" ? (pane ? "column" : "tab") : target;
+  open({ alias, title: alias, program: { type: "loginShell" } }, placement, [script]);
+}
+
+export function acceptsScripts(pane: Pane): boolean {
+  return pane.program.type === "loginShell" && pane.status !== "ended";
+}
+
+/** Hands over the scripts waiting for a pane. */
+export function takeScripts(pane: number): string[] {
+  return state.panes.get(pane)?.scripts.splice(0) ?? [];
+}
+
 /** Opens another shell on the host of the active pane. */
 export function duplicateActive(placement: Placement) {
   if (activePane.value) openHost(activePane.value.alias, placement);
 }
 
-function open(pane: Pick<Pane, "alias" | "title" | "program">, placement: Placement) {
+function open(
+  pane: Pick<Pane, "alias" | "title" | "program">,
+  placement: Placement,
+  scripts: string[] = [],
+) {
   const id = nextId();
-  state.panes.set(id, { ...pane, id, status: "connecting" });
+  state.panes.set(id, { ...pane, id, status: "connecting", scripts });
   const tab = activeTab.value;
   if (placement !== "tab" && tab) {
     tab.layout = splitPane(tab.layout, tab.activePane, placement, id, nextId());

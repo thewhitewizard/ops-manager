@@ -14,6 +14,8 @@ import { hostList } from "../state/hosts";
         <dd>{{ shortcutLabel("T") }}</dd>
         <dt>Split right, split down</dt>
         <dd>{{ shortcutLabel("D") }}, {{ shortcutLabel("E") }}</dd>
+        <dt>Run a saved command</dt>
+        <dd>{{ shortcutLabel("K") }}</dd>
         <dt>Find in terminal</dt>
         <dd>{{ shortcutLabel("F") }}</dd>
       </dl>

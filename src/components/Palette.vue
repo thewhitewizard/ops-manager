@@ -1,21 +1,30 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
-import { isMac } from "../shortcuts";
-import { addressOf, hostList, matchHosts } from "../state/hosts";
+import { nextTick, onMounted, ref, watch } from "vue";
 import { overlay } from "../state/interface";
-import { activeTab, openHost, type Placement } from "../state/workspace";
 
-const query = ref("");
+const props = defineProps<{
+  label: string;
+  placeholder: string;
+  empty: string;
+  items: { key: string | number; name: string; detail: string }[];
+  /** Whether the detail is code. */
+  code?: boolean;
+}>();
+const emit = defineEmits<{
+  /** `alternate` when Ctrl, or Cmd on macOS, was held. */
+  choose: [index: number, alternate: boolean];
+}>();
+const query = defineModel<string>({ required: true });
+
 const position = ref(0);
 const input = ref<HTMLInputElement>();
 const results = ref<HTMLElement>();
-const matches = computed(() => matchHosts(hostList.hosts, query.value));
 
 watch(query, () => (position.value = 0));
 onMounted(() => input.value?.focus());
 
 async function move(step: number) {
-  const count = matches.value.length;
+  const count = props.items.length;
   if (!count) return;
   position.value = (position.value + step + count) % count;
   await nextTick();
@@ -23,18 +32,13 @@ async function move(step: number) {
 }
 
 function close() {
-  overlay.palette = false;
+  overlay.palette = null;
 }
 
-function choose(index: number, placement: Placement) {
-  const host = matches.value[index];
-  if (!host) return;
+function choose(index: number, event: KeyboardEvent | MouseEvent) {
+  if (!props.items[index]) return;
   close();
-  openHost(host.alias, placement);
-}
-
-function placementFor(event: KeyboardEvent | MouseEvent): Placement {
-  return event.ctrlKey || event.metaKey ? "row" : "tab";
+  emit("choose", index, event.ctrlKey || event.metaKey);
 }
 </script>
 
@@ -44,39 +48,34 @@ function placementFor(event: KeyboardEvent | MouseEvent): Placement {
       class="palette"
       role="dialog"
       aria-modal="true"
-      aria-label="Connect to a host"
+      :aria-label="label"
       @keydown.esc.prevent.stop="close"
       @keydown.up.prevent="move(-1)"
       @keydown.down.prevent="move(1)"
       @keydown.tab.prevent="move($event.shiftKey ? -1 : 1)"
-      @keydown.enter.prevent="choose(position, placementFor($event))"
+      @keydown.enter.prevent="choose(position, $event)"
     >
       <input
         ref="input"
         v-model="query"
-        placeholder="Connect to…"
-        aria-label="Host"
+        :placeholder="placeholder"
+        :aria-label="label"
         spellcheck="false"
       />
-      <ul v-if="matches.length" ref="results">
+      <ul v-if="items.length" ref="results">
         <li
-          v-for="(host, index) in matches"
-          :key="host.alias"
+          v-for="(item, index) in items"
+          :key="item.key"
           :class="{ selected: index === position }"
           @pointermove="position = index"
-          @click="choose(index, placementFor($event))"
+          @click="choose(index, $event)"
         >
-          <span class="truncate">{{ host.alias }}</span>
-          <span class="address truncate">{{ addressOf(host) }}</span>
+          <span class="truncate">{{ item.name }}</span>
+          <span class="detail truncate" :class="{ code }">{{ item.detail }}</span>
         </li>
       </ul>
-      <p v-else>No host matches.</p>
-      <footer v-if="activeTab">
-        <span><kbd>Enter</kbd> new tab</span>
-        <span
-          ><kbd>{{ isMac ? "⌘" : "Ctrl+" }}Enter</kbd> split right</span
-        >
-      </footer>
+      <p v-else>{{ empty }}</p>
+      <footer v-if="$slots.default"><slot /></footer>
     </div>
   </div>
 </template>
@@ -120,6 +119,11 @@ ul {
   overflow-y: auto;
 }
 
+li > :first-child {
+  flex: none;
+  max-width: 60%;
+}
+
 li {
   display: flex;
   align-items: baseline;
@@ -133,9 +137,14 @@ li.selected {
   background: var(--selected);
 }
 
-.address {
+.detail {
+  max-width: 60%;
   color: var(--text-faint);
   font-size: 12px;
+}
+
+.detail.code {
+  font: 11.5px var(--font-mono);
 }
 
 p {
@@ -152,7 +161,7 @@ footer {
   font-size: 12px;
 }
 
-kbd {
+:slotted(kbd) {
   margin-right: 3px;
   color: var(--text-muted);
   font: inherit;

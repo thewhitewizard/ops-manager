@@ -1,4 +1,4 @@
-import { overlay } from "./state/interface";
+import { covered, overlay } from "./state/interface";
 import { changeFontSize, preferences } from "./state/preferences";
 import {
   activateTab,
@@ -21,12 +21,13 @@ type Action = () => void;
 const actions: Record<string, Action> = {
   t: () => (activePane.value ? duplicateActive("tab") : openPalette()),
   p: openPalette,
+  k: openCommands,
   d: () => duplicateActive("row"),
   e: () => duplicateActive("column"),
   w: () => activePane.value && closePane(activePane.value.id),
   f: () => (overlay.searchingPane = activePane.value?.id ?? null),
   b: () => (preferences.sidebarVisible = !preferences.sidebarVisible),
-  j: () => (preferences.containersVisible = !preferences.containersVisible),
+  j: () => (preferences.panelVisible = !preferences.panelVisible),
   arrowleft: () => moveFocus("left"),
   arrowright: () => moveFocus("right"),
   arrowup: () => moveFocus("up"),
@@ -34,7 +35,11 @@ const actions: Record<string, Action> = {
 };
 
 export function openPalette() {
-  overlay.palette = true;
+  overlay.palette = "hosts";
+}
+
+export function openCommands() {
+  overlay.palette = "commands";
 }
 
 export function shortcutLabel(key: string): string {
@@ -64,8 +69,7 @@ export function installShortcuts() {
   window.addEventListener(
     "keydown",
     (event) => {
-      if (overlay.palette) return;
-      const action = actionFor(event);
+      const action = covered.value ? undefined : actionFor(event);
       if (action) {
         event.preventDefault();
         event.stopPropagation();

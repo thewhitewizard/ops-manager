@@ -24,6 +24,9 @@ const ACKNOWLEDGE_STEP = 128 * 1024;
 const SCROLLBACK_LINES = 10_000;
 const RESIZE_DELAY_MS = 60;
 const SCROLLBAR_WIDTH = 8;
+/** Without a better sign, a shell silent for this long waits for input. */
+const QUIET_MS = 400;
+const CLEAR_LINE = "\x15";
 
 export interface SessionEvents {
   connected(): void;
@@ -50,6 +53,10 @@ export class TerminalSession {
   private attempt = 0;
   private unreported = 0;
   private resizeTimer = 0;
+  /** Scripts waiting for the shell to show its prompt. */
+  private scripts: string[] = [];
+  private prompted = false;
+  private quietTimer = 0;
 
   constructor(
     private readonly alias: string,
@@ -84,6 +91,7 @@ export class TerminalSession {
       this.input += data;
       void this.sendInput();
     });
+    this.terminal.onWriteParsed(() => this.watchForPrompt());
     this.terminal.onResize(() => this.scheduleResize());
   }
 
@@ -130,6 +138,7 @@ export class TerminalSession {
     const attempt = ++this.attempt;
     const isCurrent = () => attempt === this.attempt;
     this.accepting = true;
+    this.prompted = false;
     const { cols, rows } = this.terminal;
     try {
       const shell = await openShell(
@@ -175,6 +184,35 @@ export class TerminalSession {
     return this.connect();
   }
 
+  /**
+   * Types a script at the prompt. Returns `false` when a full-screen program
+   * is in the way.
+   */
+  run(script: string): boolean {
+    if (this.terminal.buffer.active.type === "alternate") return false;
+    this.scripts.push(script);
+    if (this.prompted) this.typeScripts();
+    return true;
+  }
+
+  private watchForPrompt() {
+    if (this.prompted) return;
+    clearTimeout(this.quietTimer);
+    // Recent shells turn this mode on each time they show their prompt.
+    if (this.terminal.modes.bracketedPasteMode) this.typeScripts();
+    else this.quietTimer = window.setTimeout(() => this.typeScripts(), QUIET_MS);
+  }
+
+  private typeScripts() {
+    this.prompted = true;
+    for (const script of this.scripts.splice(0)) {
+      this.terminal.input(CLEAR_LINE);
+      this.terminal.paste(script);
+      this.terminal.input("\r");
+    }
+    this.terminal.scrollToBottom();
+  }
+
   find(text: string, direction: "next" | "previous" = "next", incremental = false) {
     const options = { decorations: SEARCH_COLOURS, incremental };
     if (direction === "next") this.search.findNext(text, options);
@@ -204,6 +242,7 @@ export class TerminalSession {
     this.shell = null;
     this.accepting = false;
     this.input = "";
+    clearTimeout(this.quietTimer);
     this.unreported = 0;
   }
 

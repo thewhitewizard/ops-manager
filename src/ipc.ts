@@ -42,6 +42,55 @@ export type Question =
 
 export type Reply = { type: "trust" } | { type: "secret"; value: string } | { type: "cancel" };
 
+export interface SavedCommand {
+  /** Zero for a command that is not saved yet. */
+  id: number;
+  name: string;
+  script: string;
+}
+
+export interface ListedCommand extends SavedCommand {
+  /** Names written `{like_this}` in the script. */
+  variables: string[];
+}
+
+export type Schedule =
+  | { type: "every"; minutes: number }
+  /** `at` is a time of the day; day 1 is Monday. */
+  | { type: "days"; at: string; days: number[] };
+
+export interface Routine {
+  /** Zero for a routine that is not saved yet. */
+  id: number;
+  name: string;
+  hosts: string[];
+  script: string;
+  schedule: Schedule;
+  enabled: boolean;
+  /** How many results to keep for each host. */
+  keep: number;
+}
+
+export type Outcome = { type: "finished"; code: number } | { type: "failed"; message: string };
+
+/** One run of a routine on one host. */
+export interface Run {
+  id: number;
+  routine: number;
+  host: string;
+  started: string;
+  seconds: number;
+  outcome: Outcome;
+  file: string | null;
+}
+
+export interface RoutineStatus extends Routine {
+  next: string | null;
+  running: boolean;
+  /** The last run on each host. */
+  last: Run[];
+}
+
 export interface CommandError {
   message: string;
   cancelled: boolean;
@@ -104,4 +153,62 @@ export function onQuestion(handler: (id: number, question: Question) => void): P
   return listen<{ id: number; question: Question }>("question", ({ payload }) =>
     handler(payload.id, payload.question),
   );
+}
+
+export function listCommands(): Promise<ListedCommand[]> {
+  return invoke("list_commands");
+}
+
+export function saveCommand(command: SavedCommand): Promise<number> {
+  return invoke("save_command", { command });
+}
+
+export function deleteCommand(id: number): Promise<void> {
+  return invoke("delete_command", { id });
+}
+
+export function scriptVariables(script: string): Promise<string[]> {
+  return invoke("script_variables", { script });
+}
+
+export function renderScript(script: string, values: Record<string, string>): Promise<string> {
+  return invoke("render_script", { script, values });
+}
+
+export function listRoutines(): Promise<RoutineStatus[]> {
+  return invoke("list_routines");
+}
+
+export function saveRoutine(routine: Routine): Promise<number> {
+  return invoke("save_routine", { routine });
+}
+
+export function deleteRoutine(id: number): Promise<void> {
+  return invoke("delete_routine", { id });
+}
+
+export function enableRoutine(id: number, enabled: boolean): Promise<void> {
+  return invoke("enable_routine", { id, enabled });
+}
+
+/** Resolves once the routine is over on every host. */
+export function runRoutine(id: number): Promise<void> {
+  return invoke("run_routine", { id });
+}
+
+export function listRuns(id: number): Promise<Run[]> {
+  return invoke("list_runs", { id });
+}
+
+export function readOutput(run: number): Promise<string> {
+  return invoke("read_output", { run });
+}
+
+/** Opens the folder of a routine in the file manager. */
+export function openResults(id: number): Promise<void> {
+  return invoke("open_results", { id });
+}
+
+export function onRoutinesChanged(handler: () => void): Promise<UnlistenFn> {
+  return listen("routines-changed", handler);
 }

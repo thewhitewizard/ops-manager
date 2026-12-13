@@ -6,8 +6,9 @@ const FONT_SIZES = { min: 9, max: 24, initial: 13 };
 const defaults = {
   sidebarVisible: true,
   sidebarWidth: 228,
-  containersVisible: true,
-  containersWidth: 300,
+  panelVisible: true,
+  panelWidth: 300,
+  panel: "containers" as "containers" | "commands" | "routines",
   fontSize: FONT_SIZES.initial,
 };
 

@@ -42,6 +42,10 @@ conversation leaves a shell behind when it ends; a Remote Control server is star
 window is closed. The kind of a window is kept in the tmux option `@cproj-kind`, shared with the
 `cproj` command line tool, which is not needed.
 
+New projects are created by `new_project.sh`, sent over SSH and never written on the host. It checks
+git, its identity and `gh` before creating anything. A failure on GitHub comes after that: it is
+reported as a warning, as the project is usable.
+
 ### Output flow
 
 1. Everything already received from the server is merged into one message, so a busy program costs

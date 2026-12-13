@@ -5,7 +5,7 @@ shells as you need in the middle, and the Docker containers of the current host 
 
 ![Three shells on one host, next to its containers](docs/screenshot.png)
 
-Ops Manager is young (0.5). It is developed and tested on Windows; the code is meant to be portable
+Ops Manager is young (0.6). It is developed and tested on Windows; the code is meant to be portable
 to macOS and Linux, but neither has been tried yet.
 
 ## What it does
@@ -20,6 +20,8 @@ to macOS and Linux, but neither has been tried yet.
   them. Closing a tab, or losing the connection, leaves them running.
 - **Starts Claude Code** on your hosts, in tmux: a new conversation, a past one, or a Remote Control
   server to work from claude.ai or your phone.
+- **Creates projects** on your hosts: a folder under git, a GitHub repository if you want one, and
+  Claude started in it.
 - **Shows disk space**, and how much of it goes to Docker images, volumes and build cache. A disk
   over 80% full stays in sight.
 - **Runs saved commands** in the shell you are in, asking for the parts that change.

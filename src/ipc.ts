@@ -81,6 +81,22 @@ export interface ClaudeLaunch {
   remoteControl: boolean;
 }
 
+export type GitHub = "none" | "private" | "public";
+
+export interface NewProject {
+  /** Name of the folder and of the repository. */
+  name: string;
+  /** The folder to create it in. */
+  parent: string;
+  github: GitHub;
+}
+
+export interface Project {
+  folder: string;
+  /** What went wrong once the project was usable. */
+  warning: string | null;
+}
+
 export type Program =
   | { type: "loginShell" }
   | { type: "containerLogs"; container: string }
@@ -238,6 +254,10 @@ export function startClaude(
   launch: ClaudeLaunch,
 ): Promise<WindowRef & { name: string }> {
   return invoke("launch_claude", { alias, launch });
+}
+
+export function createProject(alias: string, project: NewProject): Promise<Project> {
+  return invoke("create_project", { alias, project });
 }
 
 export function answerQuestion(id: number, reply: Reply): Promise<void> {

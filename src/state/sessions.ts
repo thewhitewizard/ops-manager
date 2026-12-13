@@ -25,6 +25,7 @@ export async function startWindow(alias: string, window: NewWindow, title: strin
 }
 
 const FOLDER = "claude folder";
+const PARENT = "project parent";
 const MAX_FOLDERS = 8;
 
 export async function launchClaude(alias: string, launch: ClaudeLaunch) {
@@ -36,11 +37,31 @@ export async function launchClaude(alias: string, launch: ClaudeLaunch) {
 
 /** Folders used lately for Claude, then those of the windows. */
 export function claudeFolders(alias: string): string[] {
+  return distinctFolders([...suggestValues(alias, FOLDER), ...windowFolders(alias)]);
+}
+
+/** Folders that received projects lately, then those around the windows. */
+export function projectParents(alias: string): string[] {
+  const around = windowFolders(alias)
+    .filter((folder) => shortFolder(folder) !== "~")
+    .map((folder) => folder.replace(/\/[^/]+$/, ""));
+  return distinctFolders([...suggestValues(alias, PARENT), ...around]);
+}
+
+export function rememberParent(alias: string, folder: string) {
+  rememberValues(alias, { [PARENT]: folder.trim() });
+}
+
+function windowFolders(alias: string): string[] {
+  return windowsOf(alias).value?.map(({ folder }) => folder) ?? [];
+}
+
+/** Without the home folder, nor folders written in two ways. */
+function distinctFolders(candidates: string[]): string[] {
   const folders = new Map<string, string>();
-  const open = windowsOf(alias).value?.map(({ folder }) => folder) ?? [];
-  for (const folder of [...suggestValues(alias, FOLDER), ...open]) {
+  for (const folder of candidates) {
     const short = shortFolder(folder);
-    if (short !== "~" && !folders.has(short)) folders.set(short, folder);
+    if (short && short !== "~" && !folders.has(short)) folders.set(short, folder);
   }
   return [...folders.values()].slice(0, MAX_FOLDERS);
 }

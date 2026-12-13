@@ -109,6 +109,13 @@ async function submit() {
       Also reachable from claude.ai and your phone
     </label>
     <template #footer>
+      <button
+        type="button"
+        class="button project"
+        @click="overlay.dialog = { type: 'newProject', alias }"
+      >
+        New project…
+      </button>
       <button type="button" class="button" @click="close">Cancel</button>
       <button type="submit" class="button primary" :disabled="!ready">
         {{ busy ? "Starting…" : "Start" }}
@@ -126,6 +133,10 @@ async function submit() {
 
 .chip {
   max-width: 100%;
+}
+
+.project {
+  margin-right: auto;
 }
 
 .remote {

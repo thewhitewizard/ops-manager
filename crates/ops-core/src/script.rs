@@ -93,6 +93,24 @@ pub(crate) fn quote_word(value: &str) -> String {
     quote(value, Quotes::None)
 }
 
+/// Quotes a folder, except for the `~` the remote shell has to replace.
+pub(crate) fn quote_folder(folder: &str) -> String {
+    match folder.strip_prefix("~/") {
+        _ if folder.is_empty() || folder == "~" => "~".to_owned(),
+        Some("") => "~".to_owned(),
+        Some(rest) => format!("~/{}", quote_word(rest)),
+        // A leading dash would be an option.
+        None if folder.starts_with('-') => quote_word(&format!("./{folder}")),
+        None => quote_word(folder),
+    }
+}
+
+/// Runs a script with the environment of the user's terminals: commands sent
+/// over SSH do not read the files that set it.
+pub(crate) fn in_user_shell(script: &str) -> String {
+    format!("exec \"$SHELL\" -lic {}", quote_word(script))
+}
+
 fn quote(value: &str, quotes: Quotes) -> String {
     match quotes {
         Quotes::Single => value.replace('\'', r"'\''"),
@@ -123,6 +141,14 @@ fn quote(value: &str, quotes: Quotes) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quotes_folders_except_for_the_home() {
+        assert_eq!(quote_folder("~/my app"), "~/'my app'");
+        assert_eq!(quote_folder("~"), "~");
+        assert_eq!(quote_folder("/srv/$(reboot)"), "'/srv/$(reboot)'");
+        assert_eq!(quote_folder("-x"), "./-x");
+    }
 
     fn rendered(script: &str, value: &str) -> String {
         render(script, &HashMap::from([("x".to_owned(), value.to_owned())]))

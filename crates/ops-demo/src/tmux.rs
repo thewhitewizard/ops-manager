@@ -64,6 +64,9 @@ impl Default for Tmux {
 impl Tmux {
     /// Answers a command line, or returns `None` when it is not about tmux.
     pub fn answer(&mut self, command: &str) -> Option<Reply> {
+        if command.contains("gh repo create") {
+            return Some(create_project(command));
+        }
         if command.contains("command -v claude") {
             return Some(text(String::new()));
         }
@@ -162,6 +165,23 @@ impl Tmux {
         });
         text(format!("${session} @{id}\n"))
     }
+}
+
+/// Answers for the script that creates projects, whose arguments come last.
+fn create_project(command: &str) -> Reply {
+    let mut arguments = command.trim_end_matches('\'').rsplit(' ');
+    let visibility = arguments.next().unwrap_or_default();
+    let parent = arguments.next().unwrap_or_default();
+    let name = arguments.next().unwrap_or_default();
+    if name == "bookshop" {
+        return text("ops-manager:error:“bookshop” already exists\n".into());
+    }
+    let folder = format!("{}/{name}", parent.replacen('~', "/home/deploy", 1));
+    let warning = match visibility {
+        "public" => "ops-manager:warning:The project is ready, but GitHub failed: name taken\n",
+        _ => "",
+    };
+    text(format!("ops-manager:folder:{folder}\n{warning}"))
 }
 
 /// The word following `marker`, without its quotes.

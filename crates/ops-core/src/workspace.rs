@@ -13,6 +13,7 @@ use crate::{
     connection::Connection,
     disk::{self, Disk},
     docker::{Container, ContainerId, DockerUsage, Engine},
+    project::{self, NewProject, Project},
     prompt::Absent,
     shell::{Screen, Shell, Size},
     ssh_config::{HostSettings, LocalUser, SshConfig},
@@ -203,6 +204,12 @@ impl Workspace {
     pub async fn launch_claude(&self, alias: &str, launch: &Launch) -> Result<Started> {
         let link = self.connected(alias).await?;
         claude::start(&link.connection, launch).await
+    }
+
+    /// Creates a project folder, ready to work in.
+    pub async fn create_project(&self, alias: &str, new: &NewProject) -> Result<Project> {
+        let link = self.connected(alias).await?;
+        project::create(&link.connection, new).await
     }
 
     async fn connected(&self, alias: &str) -> Result<Arc<Link>> {

@@ -184,21 +184,9 @@ fn creation(new: &Creation<'_>) -> String {
         .unwrap_or_default();
     format!(
         "cd {} && tmux -u {destination}{} -c \"$PWD\" -P -F '#{{session_id}} #{{window_id}}'{command}",
-        folder_word(new.folder),
+        script::quote_folder(new.folder),
         named("-n", new.name),
     )
-}
-
-/// Quotes a folder, except for the `~` the remote shell has to replace.
-fn folder_word(folder: &str) -> String {
-    match folder.strip_prefix("~/") {
-        _ if folder.is_empty() || folder == "~" => "~".to_owned(),
-        Some("") => "~".to_owned(),
-        Some(rest) => format!("~/{}", script::quote_word(rest)),
-        // A leading dash would be an option.
-        None if folder.starts_with('-') => script::quote_word(&format!("./{folder}")),
-        None => script::quote_word(folder),
-    }
 }
 
 fn parse_list(output: &Output) -> Result<Option<Vec<Window>>> {
@@ -319,8 +307,6 @@ mod tests {
         let window = text(&new(Some(2), "", ""));
         assert!(window.starts_with("cd ~ && tmux -u new-window -d -t '$2:' -c "));
         assert!(Creation::try_from(&new(None, " ", "")).is_err());
-        assert_eq!(folder_word("/srv/$(reboot)"), "'/srv/$(reboot)'");
-        assert_eq!(folder_word("-x"), "./-x");
     }
 
     #[test]

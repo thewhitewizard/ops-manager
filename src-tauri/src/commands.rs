@@ -8,6 +8,7 @@ use ops_core::{
     commands::{CommandId, Commands, SavedCommand},
     disk::Disk,
     docker::{Container, ContainerId, DockerUsage},
+    project::{NewProject, Project},
     routines::{Routine, RoutineId, Routines, Run, Status},
     script,
     shell::{Exit, Screen, Size},
@@ -205,6 +206,15 @@ pub async fn launch_claude(
     launch: Launch,
 ) -> Result<Started> {
     Ok(workspace.launch_claude(&alias, &launch).await?)
+}
+
+#[tauri::command]
+pub async fn create_project(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+    project: NewProject,
+) -> Result<Project> {
+    Ok(workspace.create_project(&alias, &project).await?)
 }
 
 #[tauri::command]

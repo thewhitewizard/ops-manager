@@ -12,6 +12,7 @@ pub mod disk;
 pub mod docker;
 mod error;
 mod host_keys;
+pub mod project;
 mod prompt;
 pub mod routines;
 pub mod script;

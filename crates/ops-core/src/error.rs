@@ -51,6 +51,9 @@ pub enum Error {
     )]
     ClaudeMissing,
 
+    #[error("{0}")]
+    Project(String),
+
     #[error("The disks could not be read: {0}")]
     Disk(String),
 

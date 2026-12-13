@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Error, Result,
     connection::Connection,
-    script::quote_word,
+    script::{in_user_shell, quote_word},
     tmux::{self, Creation, Destination, Window, WindowRef},
 };
 
@@ -117,12 +117,6 @@ fn serve(name: &str) -> String {
          echo; echo \"Remote Control stopped, starting again in {RESTART_DELAY_SECONDS} s\"; \
          sleep {RESTART_DELAY_SECONDS}; done"
     )
-}
-
-/// Runs a script with the environment of the user's terminals: commands sent
-/// over SSH do not read the files that set it.
-fn in_user_shell(script: &str) -> String {
-    format!("exec \"$SHELL\" -lic {}", quote_word(script))
 }
 
 fn base_name(name: &str, folder: &str) -> String {

@@ -8,6 +8,7 @@ use ops_core::{
     Error, Program,
     claude::{Launch, Task},
     docker::ContainerId,
+    project::{GitHub, NewProject},
     shell::{Exit, Size},
     tmux::NewWindow,
 };
@@ -190,6 +191,22 @@ async fn starts_claude_next_to_its_other_windows() {
         .restart_window("web", started.at)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn creates_projects() {
+    let bench = Bench::new(trusting()).await;
+    let _shell = bench.open("web").await.unwrap();
+    let mut new = NewProject {
+        name: "shelf".into(),
+        parent: "~/projects".into(),
+        github: GitHub::Private,
+    };
+    let project = bench.workspace.create_project("web", &new).await.unwrap();
+    assert_eq!(project.folder, "/home/deploy/projects/shelf");
+    new.name = "bookshop".into();
+    let taken = bench.workspace.create_project("web", &new).await;
+    assert!(matches!(taken, Err(Error::Project(_))));
 }
 
 #[tokio::test]

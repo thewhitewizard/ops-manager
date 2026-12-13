@@ -11,6 +11,7 @@ use ops_core::{
     script,
     shell::{Exit, Screen, Size},
     ssh_config::HostSummary,
+    tmux::{NewWindow, Window, WindowRef},
 };
 use serde::{Deserialize, Serialize, Serializer};
 use tauri::{
@@ -69,6 +70,7 @@ pub enum ProgramRequest {
     LoginShell,
     ContainerLogs { container: String },
     ContainerShell { container: String },
+    TmuxWindow(WindowRef),
 }
 
 impl TryFrom<ProgramRequest> for Program {
@@ -83,6 +85,7 @@ impl TryFrom<ProgramRequest> for Program {
             ProgramRequest::ContainerShell { container } => {
                 Self::ContainerShell(ContainerId::new(&container)?)
             }
+            ProgramRequest::TmuxWindow(at) => Self::TmuxWindow(at),
         })
     }
 }
@@ -157,6 +160,32 @@ pub async fn docker_usage(
     alias: String,
 ) -> Result<DockerUsage> {
     Ok(workspace.docker_usage(&alias).await?)
+}
+
+#[tauri::command]
+pub async fn list_windows(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+) -> Result<Option<Vec<Window>>> {
+    Ok(workspace.windows(&alias).await?)
+}
+
+#[tauri::command]
+pub async fn create_window(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+    window: NewWindow,
+) -> Result<WindowRef> {
+    Ok(workspace.create_window(&alias, &window).await?)
+}
+
+#[tauri::command]
+pub async fn close_window(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+    at: WindowRef,
+) -> Result<()> {
+    Ok(workspace.close_window(&alias, at).await?)
 }
 
 #[tauri::command]

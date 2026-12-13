@@ -8,6 +8,7 @@ use ops_core::{
     Error, Program,
     docker::ContainerId,
     shell::{Exit, Size},
+    tmux::NewWindow,
 };
 use ops_demo::generate_key;
 use support::*;
@@ -134,6 +135,35 @@ async fn reads_docker_through_sudo() {
         panic!("no logs");
     };
     assert!(bytes.starts_with(b"traefik | "));
+}
+
+#[tokio::test]
+async fn opens_and_closes_tmux_windows() {
+    let bench = Bench::new(trusting()).await;
+    assert!(matches!(
+        bench.workspace.windows("web").await,
+        Err(Error::NotConnected(_))
+    ));
+    let _shell = bench.open("web").await.unwrap();
+    let new = NewWindow {
+        session: None,
+        name: "my build".into(),
+        folder: "~/app".into(),
+    };
+    let at = bench.workspace.create_window("web", &new).await.unwrap();
+    let windows = bench.workspace.windows("web").await.unwrap().unwrap();
+    let created = windows.iter().find(|window| window.at == at).unwrap();
+    assert_eq!(created.session_name, "my build");
+    let again = bench.workspace.create_window("web", &new).await;
+    assert!(matches!(again, Err(Error::Tmux(_))));
+
+    let (id, mut events) = bench.run("web", Program::TmuxWindow(at)).await.unwrap();
+    bench.type_in(id, "hello");
+    read_until(&mut events, "hello").await;
+
+    bench.workspace.close_window("web", at).await.unwrap();
+    let windows = bench.workspace.windows("web").await.unwrap().unwrap();
+    assert!(windows.iter().all(|window| window.at != at));
 }
 
 #[tokio::test]

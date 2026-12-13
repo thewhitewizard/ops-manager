@@ -88,6 +88,11 @@ fn variable_at(text: &str) -> Option<&str> {
     valid.then_some(name)
 }
 
+/// Writes a value so that a shell reads it as one word.
+pub(crate) fn quote_word(value: &str) -> String {
+    quote(value, Quotes::None)
+}
+
 fn quote(value: &str, quotes: Quotes) -> String {
     match quotes {
         Quotes::Single => value.replace('\'', r"'\''"),

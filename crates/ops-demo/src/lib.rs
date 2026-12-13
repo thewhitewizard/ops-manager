@@ -7,6 +7,7 @@ mod disk;
 mod docker;
 mod pty;
 mod server;
+mod tmux;
 
 use std::{io, sync::Arc, time::Duration};
 
@@ -40,6 +41,8 @@ pub struct Options {
     pub shell: ShellMode,
     /// Whether Docker refuses to answer without sudo.
     pub docker_needs_sudo: bool,
+    /// Whether tmux is installed.
+    pub tmux: bool,
 }
 
 /// A running server, stopped when dropped.

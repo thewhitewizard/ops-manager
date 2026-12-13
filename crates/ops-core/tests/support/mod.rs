@@ -95,6 +95,7 @@ impl Bench {
             },
             shell: ShellMode::Scripted,
             docker_needs_sudo: true,
+            tmux: true,
         };
         let server = DemoHost::start(options, 0).await.unwrap();
         let config = format!(

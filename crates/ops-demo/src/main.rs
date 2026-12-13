@@ -29,6 +29,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             login: Login::Key(key.public_key().clone()),
             shell: ShellMode::Local,
             docker_needs_sudo: true,
+            tmux: name != "atlas",
         };
         let host = DemoHost::start(options, port).await?;
         config.push_str(&format!(

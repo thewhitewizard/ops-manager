@@ -15,6 +15,7 @@ use crate::{
     prompt::Absent,
     shell::{Screen, Shell, Size},
     ssh_config::{HostSettings, LocalUser, SshConfig},
+    tmux::{self, NewWindow, Window, WindowRef},
 };
 
 pub type ShellId = u32;
@@ -25,6 +26,7 @@ pub enum Program {
     LoginShell,
     ContainerLogs(ContainerId),
     ContainerShell(ContainerId),
+    TmuxWindow(WindowRef),
 }
 
 /// Whether someone can answer the questions asked while connecting.
@@ -90,6 +92,7 @@ impl Workspace {
             Program::LoginShell => None,
             Program::ContainerLogs(id) => Some(link.engine.logs(&link.connection, id).await?),
             Program::ContainerShell(id) => Some(link.engine.shell(&link.connection, id).await?),
+            Program::TmuxWindow(at) => Some(tmux::view(*at)),
         };
         let channel = link.connection.open_channel().await?;
         let shell = Shell::start(channel, command.as_deref(), size, screen).await?;
@@ -168,6 +171,25 @@ impl Workspace {
     pub async fn docker_usage(&self, alias: &str) -> Result<DockerUsage> {
         let link = self.connected(alias).await?;
         link.engine.usage(&link.connection).await
+    }
+
+    /// Lists tmux windows over the existing connection, or returns `None` when
+    /// the host has no tmux.
+    pub async fn windows(&self, alias: &str) -> Result<Option<Vec<Window>>> {
+        let link = self.connected(alias).await?;
+        tmux::windows(&link.connection).await
+    }
+
+    /// Creates a tmux window that goes on without us.
+    pub async fn create_window(&self, alias: &str, new: &NewWindow) -> Result<WindowRef> {
+        let link = self.connected(alias).await?;
+        tmux::create(&link.connection, new).await
+    }
+
+    /// Ends a tmux window and what runs in it.
+    pub async fn close_window(&self, alias: &str, at: WindowRef) -> Result<()> {
+        let link = self.connected(alias).await?;
+        tmux::close(&link.connection, at).await
     }
 
     async fn connected(&self, alias: &str) -> Result<Arc<Link>> {

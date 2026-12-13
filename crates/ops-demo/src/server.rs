@@ -1,4 +1,9 @@
-use std::{collections::HashMap, net::SocketAddr, time::Duration};
+use std::{
+    collections::HashMap,
+    net::SocketAddr,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 use russh::{
     Channel, ChannelId, ChannelMsg, ChannelWriteHalf, MethodKind, MethodSet, Pty,
@@ -10,6 +15,7 @@ use crate::{
     Login, Options, ShellMode, disk,
     docker::{self, Reply},
     pty,
+    tmux::Tmux,
 };
 
 const FLOOD_CHUNKS: usize = 256;
@@ -17,11 +23,15 @@ const FLOOD_CHUNK: usize = 32 * 1024;
 
 pub struct Server {
     options: Options,
+    tmux: Arc<Mutex<Tmux>>,
 }
 
 impl Server {
     pub fn new(options: Options) -> Self {
-        Self { options }
+        Self {
+            options,
+            tmux: Arc::default(),
+        }
     }
 }
 
@@ -31,6 +41,7 @@ impl server::Server for Server {
     fn new_client(&mut self, _: Option<SocketAddr>) -> Client {
         Client {
             options: self.options.clone(),
+            tmux: self.tmux.clone(),
             channels: HashMap::new(),
             terminals: HashMap::new(),
         }
@@ -45,11 +56,25 @@ struct Terminal {
 
 pub struct Client {
     options: Options,
+    tmux: Arc<Mutex<Tmux>>,
     channels: HashMap<ChannelId, Channel<Msg>>,
     terminals: HashMap<ChannelId, Terminal>,
 }
 
 impl Client {
+    fn ask_tmux(&self, command: &str) -> Option<Reply> {
+        let mut tmux = self.tmux.lock().unwrap_or_else(PoisonError::into_inner);
+        let answer = tmux.answer(command)?;
+        Some(if self.options.tmux {
+            answer
+        } else {
+            Reply::Error {
+                text: "bash: line 1: tmux: command not found\n",
+                status: 127,
+            }
+        })
+    }
+
     fn start_shell(&mut self, id: ChannelId, session: &mut Session) {
         let Some(channel) = self.channels.remove(&id) else {
             return;
@@ -180,7 +205,8 @@ impl server::Handler for Client {
         session.channel_success(id)?;
         let command = String::from_utf8_lossy(command).into_owned();
         let answer = docker::answer(&command, self.options.docker_needs_sudo)
-            .or_else(|| disk::answer(&command));
+            .or_else(|| disk::answer(&command))
+            .or_else(|| self.ask_tmux(&command));
         if answer.is_none()
             && matches!(self.options.shell, ShellMode::Local)
             && let Some(channel) = self.channels.remove(&id)

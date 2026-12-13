@@ -17,6 +17,7 @@ pub mod script;
 pub mod shell;
 pub mod ssh_config;
 mod store;
+pub mod tmux;
 mod workspace;
 
 pub use error::{Error, Result};

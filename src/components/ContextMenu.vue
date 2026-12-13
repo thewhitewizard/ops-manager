@@ -59,6 +59,7 @@ function move(step: number) {
         :key="item.label"
         type="button"
         role="menuitem"
+        :class="{ separated: item.separated }"
         @click="choose(item)"
       >
         {{ item.label }}
@@ -76,7 +77,9 @@ function move(step: number) {
 
 .menu {
   position: absolute;
+  width: max-content;
   min-width: 190px;
+  max-width: calc(100vw - 16px);
   padding: 5px;
   border: 1px solid var(--line-strong);
   border-radius: 9px;
@@ -91,6 +94,21 @@ button {
   padding: 5px 10px;
   border-radius: 5px;
   text-align: left;
+}
+
+.separated {
+  position: relative;
+  margin-top: 11px;
+}
+
+.separated::before {
+  position: absolute;
+  top: -6px;
+  right: 5px;
+  left: 5px;
+  height: 1px;
+  background: var(--line);
+  content: "";
 }
 
 button:hover,

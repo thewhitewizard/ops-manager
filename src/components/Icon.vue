@@ -6,9 +6,12 @@ const SHAPES = {
   clock: "M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM8 4.8V8l2.2 1.6",
   close: "M4.5 4.5l7 7M11.5 4.5l-7 7",
   containers: "M2.5 5.5L8 2.5l5.5 3v5L8 13.5l-5.5-3zM2.5 5.5L8 8.5l5.5-3M8 8.5v5",
+  copy: "M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3",
   down: "M4 6.5l4 4 4-4",
   edit: "M3 13l.6-2.7 7.4-7.4 2.1 2.1-7.4 7.4z",
+  external: "M9.5 2.5h4v4M13.5 2.5l-6 6M11.5 9.5v4h-9v-9h4",
   logs: "M3 4h10M3 8h10M3 12h6",
+  more: "M3.5 8h.01M8 8h.01M12.5 8h.01",
   panel: "M2.5 3.5h11v9h-11zM9.5 3.5v9",
   play: "M5 3.5l7.5 4.5L5 12.5z",
   plus: "M8 3.5v9M3.5 8h9",
@@ -19,6 +22,7 @@ const SHAPES = {
   sidebar: "M2.5 3.5h11v9h-11zM6.5 3.5v9",
   splitDown: "M2.5 3h11v10h-11zM2.5 8h11",
   splitRight: "M2.5 3h11v10h-11zM8 3v10",
+  tunnel: "M1.5 13h13M2.5 13V8a5.5 5.5 0 0 1 11 0v5M5.75 13V8.5a2.25 2.25 0 0 1 4.5 0V13",
   up: "M4 9.5l4-4 4 4",
 } as const;
 

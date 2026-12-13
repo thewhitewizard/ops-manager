@@ -1,16 +1,26 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import type { Container } from "../ipc";
-import { groupContainers, healthOf, publishedPorts, shortStatus } from "../model/containers";
-import { containersOf, refreshContainers } from "../state/containers";
+import { computed, nextTick, ref, watch } from "vue";
+import { toCommandError, type Container, type ContainerAction } from "../ipc";
+import {
+  groupContainers,
+  healthOf,
+  publishedPorts,
+  shortStatus,
+  type ContainerGroup,
+} from "../model/containers";
+import { endpointsOf, type Endpoint } from "../model/tunnels";
+import { containersOf, control, progressOf, refreshContainers } from "../state/containers";
 import { refreshStorage } from "../state/disks";
-import { openMenu } from "../state/interface";
+import { openMenu, overlay, type MenuItem } from "../state/interface";
+import { visit } from "../state/tunnels";
 import { openContainer, type PaneStatus } from "../state/workspace";
 import DiskUsage from "./DiskUsage.vue";
 import IconButton from "./IconButton.vue";
 import { usePolling } from "./polling";
 
 const REFRESH_MS = 5000;
+/** More ports than this get a menu of their own. */
+const MAX_INLINE_PORTS = 3;
 
 const props = defineProps<{ alias: string; status: PaneStatus }>();
 
@@ -40,8 +50,94 @@ function refreshAll() {
 
 usePolling(() => [props.alias, connected.value], refresh, REFRESH_MS);
 
+const failure = ref("");
+watch(
+  () => props.alias,
+  () => (failure.value = ""),
+);
+
+async function run(action: ContainerAction, containers: Container[]) {
+  const { alias } = props;
+  failure.value = "";
+  const message = await control(alias, action, containers);
+  if (alias === props.alias) failure.value = message;
+}
+
+function ask(action: "stop" | "restart", name: string, containers: Container[]) {
+  const confirm = () => void run(action, containers);
+  overlay.dialog = {
+    type: "controlContainers",
+    alias: props.alias,
+    action,
+    name,
+    containers,
+    confirm,
+  };
+}
+
+async function openPort(container: Container, endpoint: Endpoint) {
+  failure.value = "";
+  try {
+    await visit(props.alias, container.name, endpoint);
+  } catch (error) {
+    failure.value = toCommandError(error).message;
+  }
+}
+
+function portItems(container: Container): MenuItem[] {
+  return endpointsOf(container).map((endpoint) => ({
+    label: endpoint.scheme
+      ? `Open port ${endpoint.port} in the browser`
+      : `Open a tunnel to port ${endpoint.port}`,
+    action: () => openPort(container, endpoint),
+  }));
+}
+
+function openPorts(event: MouseEvent, container: Container) {
+  const items = portItems(container);
+  if (items.length === 1) items[0]!.action();
+  else openMenu(event, items);
+}
+
+/** What is up, restarts included, as opposed to what has ended. */
+function isUp({ state }: Container) {
+  return state === "running" || state === "restarting" || state === "paused";
+}
+
+function showProjectMenu(event: MouseEvent, { project, containers }: ContainerGroup) {
+  if (!project || !connected.value) return;
+  // One-off containers, such as migrations, are left alone.
+  const up = containers.filter(isUp);
+  openMenu(
+    event,
+    up.length
+      ? [
+          { label: "Restart project…", action: () => ask("restart", project, up) },
+          { label: "Stop project…", action: () => ask("stop", project, up) },
+        ]
+      : [{ label: "Start project", action: () => run("start", containers) }],
+  );
+}
+
+function controlItems(container: Container): MenuItem[] {
+  if (!connected.value || progressOf(container)) return [];
+  const { name } = container;
+  return isUp(container)
+    ? [
+        {
+          label: "Restart…",
+          separated: true,
+          action: () => ask("restart", name, [container]),
+        },
+        { label: "Stop…", action: () => ask("stop", name, [container]) },
+      ]
+    : [{ label: "Start", separated: true, action: () => run("start", [container]) }];
+}
+
 function showMenu(event: MouseEvent, container: Container) {
   const { alias } = props;
+  const ports = container.state === "running" ? portItems(container) : [];
+  if (ports[0]) ports[0].separated = true;
   openMenu(event, [
     { label: "Follow logs", action: () => openContainer(alias, container, "containerLogs") },
     {
@@ -57,6 +153,17 @@ function showMenu(event: MouseEvent, container: Container) {
           },
         ]
       : []),
+    ...(ports.length > MAX_INLINE_PORTS
+      ? [
+          {
+            label: "Open a port…",
+            separated: true,
+            // Once this menu is gone.
+            action: () => void nextTick(() => openMenu(event, portItems(container))),
+          },
+        ]
+      : ports),
+    ...controlItems(container),
   ]);
 }
 </script>
@@ -78,6 +185,7 @@ function showMenu(event: MouseEvent, container: Container) {
       />
     </div>
 
+    <p v-if="failure" class="note bad">{{ failure }}</p>
     <p v-if="list.error && connected" class="note bad">{{ list.error }}</p>
     <p v-else-if="!list.loaded" class="note">
       {{ waiting }}
@@ -86,7 +194,16 @@ function showMenu(event: MouseEvent, container: Container) {
 
     <div class="groups" :class="{ stale: !connected || list.error }">
       <section v-for="group in groups" :key="group.project ?? ''">
-        <h3 class="truncate">{{ group.project ?? "No project" }}</h3>
+        <header @contextmenu="showProjectMenu($event, group)">
+          <h3 class="truncate">{{ group.project ?? "No project" }}</h3>
+          <IconButton
+            v-if="group.project && connected"
+            icon="more"
+            :label="`Actions on ${group.project}`"
+            small
+            @click="showProjectMenu($event, group)"
+          />
+        </header>
         <ul>
           <li
             v-for="container in group.containers"
@@ -96,10 +213,12 @@ function showMenu(event: MouseEvent, container: Container) {
             @dblclick="openContainer(alias, container, 'containerLogs')"
             @contextmenu="showMenu($event, container)"
           >
-            <span class="light" :class="healthOf(container)" />
+            <span class="light" :class="progressOf(container) ? 'busy' : healthOf(container)" />
             <div class="details">
               <span class="name truncate">{{ container.name }}</span>
-              <span class="status truncate">{{ shortStatus(container.status) }}</span>
+              <span class="status truncate">{{
+                progressOf(container) ?? shortStatus(container.status)
+              }}</span>
             </div>
             <span class="ports">
               <span
@@ -110,7 +229,14 @@ function showMenu(event: MouseEvent, container: Container) {
                 >{{ port.label }}</span
               >
             </span>
-            <span class="actions">
+            <span class="actions" @dblclick.stop>
+              <IconButton
+                v-if="container.state === 'running' && endpointsOf(container).length"
+                icon="external"
+                :label="`Open a port of ${container.name}`"
+                small
+                @click="openPorts($event, container)"
+              />
               <IconButton
                 icon="logs"
                 :label="`Follow logs of ${container.name}`"
@@ -164,8 +290,24 @@ section + section {
   margin-top: 12px;
 }
 
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 25px;
+  padding: 0 6px 0 8px;
+}
+
+header .icon-button {
+  opacity: 0;
+}
+
+header:hover .icon-button,
+header .icon-button:focus-visible {
+  opacity: 1;
+}
+
 h3 {
-  padding: 4px 8px;
   color: var(--text-muted);
   font-size: 12px;
 }

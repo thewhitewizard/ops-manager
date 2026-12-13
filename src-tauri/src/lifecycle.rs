@@ -9,6 +9,7 @@ use ops_core::{
     Workspace,
     assistant::Assistant,
     routines::{Observer, Outcome, Routine, Routines, Run},
+    tunnel::Tunnels,
 };
 use tauri::{
     App, AppHandle, Emitter, Manager, WebviewWindowBuilder,
@@ -81,6 +82,7 @@ pub fn stays_open(app: &AppHandle) -> bool {
 /// Ends what only made sense with a window.
 pub fn window_closed(app: &AppHandle) {
     app.state::<Arc<Workspace>>().close_shells();
+    app.state::<Tunnels>().close_all();
     app.state::<Questions>().cancel_all();
     app.state::<Assistant>().forget_all();
 }

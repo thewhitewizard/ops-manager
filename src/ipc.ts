@@ -21,6 +21,23 @@ export interface Container {
   service: string;
 }
 
+export type ContainerAction = "start" | "stop" | "restart";
+
+export type TunnelTarget =
+  | { type: "address"; host: string; port: number }
+  /** A port the container does not publish. */
+  | { type: "container"; name: string; port: number };
+
+export interface Tunnel {
+  id: number;
+  alias: string;
+  target: TunnelTarget;
+  /** Where it listens on this computer. */
+  localPort: number;
+  /** Why the last connection through it failed. */
+  problem: string | null;
+}
+
 /** Sizes are in bytes. */
 export interface Disk {
   device: string;
@@ -227,6 +244,27 @@ export function closeShell(id: number): Promise<void> {
 
 export function listContainers(alias: string): Promise<Container[]> {
   return invoke("list_containers", { alias });
+}
+
+export function controlContainers(
+  alias: string,
+  action: ContainerAction,
+  containers: string[],
+): Promise<void> {
+  return invoke("control_containers", { alias, action, containers });
+}
+
+export function listTunnels(): Promise<Tunnel[]> {
+  return invoke("list_tunnels");
+}
+
+/** Connects to the host if needed. */
+export function openTunnel(alias: string, target: TunnelTarget): Promise<Tunnel> {
+  return invoke("open_tunnel", { alias, target });
+}
+
+export function closeTunnel(id: number): Promise<void> {
+  return invoke("close_tunnel", { id });
 }
 
 export function listDisks(alias: string): Promise<Disk[]> {

@@ -24,9 +24,20 @@ export function remoteState<T>(initial: () => T, load: (alias: string) => Promis
     return state;
   }
 
-  async function refresh(alias: string) {
+  const pending = new Map<string, Promise<void>>();
+
+  /** Waits for the refresh under way, if there is one. */
+  function refresh(alias: string): Promise<void> {
+    let refreshing = pending.get(alias);
+    if (!refreshing) {
+      refreshing = read(alias).finally(() => pending.delete(alias));
+      pending.set(alias, refreshing);
+    }
+    return refreshing;
+  }
+
+  async function read(alias: string) {
     const state = of(alias);
-    if (state.loading) return;
     state.loading = true;
     try {
       state.value = await withRetry(() => load(alias));

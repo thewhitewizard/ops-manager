@@ -8,13 +8,14 @@ use ops_core::{
     claude::{Launch, Started},
     commands::{CommandId, Commands, SavedCommand},
     disk::Disk,
-    docker::{Container, ContainerId, DockerUsage},
+    docker::{Action, Container, ContainerId, DockerUsage},
     project::{NewProject, Project},
     routines::{Routine, RoutineId, Routines, Run, Status},
     script,
     shell::{Exit, Screen, Size},
     ssh_config::HostSummary,
     tmux::{NewWindow, Window, WindowRef},
+    tunnel::{Target, Tunnel, TunnelId, Tunnels},
 };
 use serde::{Deserialize, Serialize, Serializer};
 use tauri::{
@@ -150,6 +151,38 @@ pub async fn list_containers(
     alias: String,
 ) -> Result<Vec<Container>> {
     Ok(workspace.containers(&alias).await?)
+}
+
+#[tauri::command]
+pub async fn control_containers(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+    action: Action,
+    containers: Vec<String>,
+) -> Result<()> {
+    let ids: std::result::Result<Vec<_>, Error> =
+        containers.iter().map(|id| ContainerId::new(id)).collect();
+    Ok(workspace.control_containers(&alias, action, &ids?).await?)
+}
+
+#[tauri::command]
+pub fn list_tunnels(tunnels: State<Tunnels>) -> Vec<Tunnel> {
+    tunnels.list()
+}
+
+#[tauri::command]
+pub async fn open_tunnel(
+    tunnels: State<'_, Tunnels>,
+    alias: String,
+    target: Target,
+) -> Result<Tunnel> {
+    Ok(tunnels.open(&alias, target).await?)
+}
+
+#[tauri::command]
+pub async fn close_tunnel(tunnels: State<'_, Tunnels>, id: TunnelId) -> Result<()> {
+    tunnels.close(id);
+    Ok(())
 }
 
 #[tauri::command]

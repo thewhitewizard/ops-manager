@@ -1,5 +1,5 @@
 import { computed, reactive } from "vue";
-import type { ListedCommand, Routine, SavedCommand, TmuxWindow } from "../ipc";
+import type { Container, ListedCommand, Routine, SavedCommand, TmuxWindow } from "../ipc";
 import type { SessionGroup } from "../model/sessions";
 import { currentQuestion } from "./questions";
 import type { Target } from "./workspace";
@@ -7,6 +7,8 @@ import type { Target } from "./workspace";
 export interface MenuItem {
   label: string;
   action: () => void;
+  /** Whether a line separates it from the items above. */
+  separated?: boolean;
 }
 
 export type Dialog =
@@ -19,6 +21,15 @@ export type Dialog =
   | { type: "newWindow"; alias: string; session?: SessionGroup }
   | { type: "launchClaude"; alias: string; folder?: string }
   | { type: "newProject"; alias: string }
+  | { type: "newTunnel" }
+  | {
+      type: "controlContainers";
+      alias: string;
+      action: "stop" | "restart";
+      name: string;
+      containers: Container[];
+      confirm: () => void;
+    }
   | { type: "closeWindow"; alias: string; window: TmuxWindow };
 
 /** Transient interface state: what is open on top of the workspace. */

@@ -8,10 +8,12 @@ import IconButton from "./IconButton.vue";
 import ResizeHandle from "./ResizeHandle.vue";
 import RoutineList from "./RoutineList.vue";
 import SessionList from "./SessionList.vue";
+import TunnelList from "./TunnelList.vue";
 
 const VIEWS = [
   ["containers", "Containers", "containers"],
   ["sessions", "Sessions", "session"],
+  ["tunnels", "Tunnels", "tunnel"],
   ["commands", "Commands", "bookmark"],
   ["routines", "Routines", "clock"],
 ] as const;
@@ -43,6 +45,7 @@ const title = computed(() => VIEWS.find(([view]) => view === preferences.panel)?
     </header>
     <CommandList v-if="preferences.panel === 'commands'" />
     <RoutineList v-else-if="preferences.panel === 'routines'" />
+    <TunnelList v-else-if="preferences.panel === 'tunnels'" />
     <p v-else-if="!activePane" class="none">
       Open a shell to see the {{ preferences.panel }} of its host.
     </p>

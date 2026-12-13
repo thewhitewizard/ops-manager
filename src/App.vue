@@ -10,8 +10,10 @@ import PrepareCommand from "./components/PrepareCommand.vue";
 import QuestionDialog from "./components/QuestionDialog.vue";
 import RoutineEditor from "./components/RoutineEditor.vue";
 import CloseWindow from "./components/CloseWindow.vue";
+import ControlContainers from "./components/ControlContainers.vue";
 import LaunchClaude from "./components/LaunchClaude.vue";
 import NewProject from "./components/NewProject.vue";
+import NewTunnel from "./components/NewTunnel.vue";
 import NewWindow from "./components/NewWindow.vue";
 import RoutineResults from "./components/RoutineResults.vue";
 import SidePanel from "./components/SidePanel.vue";
@@ -64,6 +66,15 @@ import { tabs } from "./state/workspace";
         :folder="overlay.dialog.folder"
       />
       <NewProject v-else-if="overlay.dialog.type === 'newProject'" :alias="overlay.dialog.alias" />
+      <NewTunnel v-else-if="overlay.dialog.type === 'newTunnel'" />
+      <ControlContainers
+        v-else-if="overlay.dialog.type === 'controlContainers'"
+        :alias="overlay.dialog.alias"
+        :action="overlay.dialog.action"
+        :name="overlay.dialog.name"
+        :containers="overlay.dialog.containers"
+        :confirm="overlay.dialog.confirm"
+      />
       <CloseWindow
         v-else-if="overlay.dialog.type === 'closeWindow'"
         :alias="overlay.dialog.alias"

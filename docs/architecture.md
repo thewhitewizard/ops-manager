@@ -3,7 +3,7 @@
 ```
 src/                 Interface: Vue 3 and xterm.js
 src-tauri/           Desktop shell: exposes the core as commands
-crates/ops-core/     SSH configuration, connections, shells, Docker
+crates/ops-core/     SSH configuration, connections, shells, Docker, commands, routines
 crates/ops-demo/     Local SSH server with a fake Docker engine
 ```
 
@@ -29,9 +29,30 @@ delivers output through the `Screen` trait. The desktop shell implements both.
 
 While a shell is paused, the other channels of the same connection can wait for it briefly.
 
+### Commands and routines
+
+`script` finds `{variables}` and quotes their values according to the quotes around them. It is the
+only implementation: the interface calls it for its previews.
+
+`Routines` owns the schedule, the history and the result files. Its loop wakes up for the next
+occurrence, and at least every 30 seconds as the clock may jump. An occurrence is due when it falls
+after the last start (or the last change of the routine) and before now, which is also how a missed
+one is caught up, once.
+
+A scheduled run connects with a prompter that declines every question. Errors only the user can fix
+pause the routine, as repeated failed logins can get a computer banned.
+
+Commands, routines and history are JSON files in the application data folder. They are read afresh
+each time, replaced atomically, and never overwritten when they cannot be read.
+
+### Life without a window
+
+Closing the window destroys it, and its shells with it. The process stays while a routine is
+active (`src-tauri/src/lifecycle.rs`).
+
 ## Interface
 
-- `model/` holds pure logic: the split tree and container grouping.
+- `model/` holds pure logic: the split tree, container grouping, the wording of schedules.
 - `state/` holds reactive state. `workspace.ts` owns tabs and panes.
 - `terminal/session.ts` joins one xterm.js terminal to one remote shell.
 - `components/` draws all of it.
@@ -41,6 +62,6 @@ Splitting or closing a pane therefore never recreates the other terminals.
 
 ## Adding to it
 
-Saved commands and scheduled routines are the next steps. Both need the same thing from the core:
-running a command on a host without a terminal and collecting its output, which
-`Connection::exec` already does for Docker.
+Assistance from a language model is the next step. `Workspace::run` runs a script on a host without
+a terminal and streams its output, and `Attendance` tells whether the user is there to answer.
+Anything suggested by a model should go through the user before it runs.

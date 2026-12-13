@@ -5,7 +5,7 @@ shells as you need in the middle, and the Docker containers of the current host 
 
 ![Three shells on one host, next to its containers](docs/screenshot.png)
 
-Ops Manager is young (0.1). It is developed and tested on Windows; the code is meant to be portable
+Ops Manager is young (0.2). It is developed and tested on Windows; the code is meant to be portable
 to macOS and Linux, but neither has been tried yet.
 
 ## What it does
@@ -16,20 +16,45 @@ to macOS and Linux, but neither has been tried yet.
   one authenticates.
 - **Shows containers** grouped by Compose project, with health and published ports. Follow logs or
   open a shell in one click. It calls `docker`, then `sudo -n docker` if your account needs it.
+- **Runs saved commands** in the shell you are in, asking for the parts that change.
+- **Runs routines** on a schedule, on one or several hosts, and keeps their output in text files.
 - **Reconnects** a shell after a network cut, without losing what was on screen.
+
+### Commands
+
+Save `cd /opt/{project} && docker compose ps` as "Project status", then double-click it, or press
+`Ctrl+Shift+K`. Ops Manager asks for `project`, suggests the last values and the Compose projects of
+the host, and types the command in the active shell. It can also open a new tab or split for it.
+
+A value always stays a single piece of text, even with spaces or quotes in it. `${HOME}`,
+`{{json .}}` and `{a,b}` are left alone.
+
+### Routines
+
+A routine runs a script on some hosts, at a set time on chosen days or at intervals. Each run writes
+`Documents/Ops Manager/<routine>/<date> <host>.txt`, and the oldest files go once there are more
+than you asked to keep.
+
+- Routines run on your computer, so the application has to be running. While a routine is active,
+  closing the window leaves an icon in the notification area, without the web view.
+- A run missed while the application was closed is caught up once, when it starts.
+- Nobody is there to type a passphrase: use the SSH agent, or keep a shell open on the host.
+- When a server refuses the login, the routine is paused instead of trying again and again.
+- You get a notification when a routine starts failing. A run is stopped after one hour.
 
 ### Shortcuts
 
 | Keys                        | Action                        |
 | --------------------------- | ----------------------------- |
 | `Ctrl+Shift+P`              | Connect to a host             |
+| `Ctrl+Shift+K`              | Run a saved command           |
 | `Ctrl+Shift+T`              | New shell on the same host    |
 | `Ctrl+Shift+D` / `E`        | Split right / down            |
 | `Ctrl+Shift+W`              | Close the pane                |
 | `Ctrl+Shift+Arrow`          | Move between panes            |
 | `Ctrl+Tab`, `Ctrl+1` to `9` | Switch tabs                   |
 | `Ctrl+Shift+F`              | Find in the terminal          |
-| `Ctrl+Shift+B` / `J`        | Toggle hosts / containers     |
+| `Ctrl+Shift+B` / `J`        | Toggle hosts / side panel     |
 | `Ctrl++`, `Ctrl+-`          | Text size (`Ctrl+0` to reset) |
 | `Ctrl+C`, `Ctrl+V`          | Copy the selection, paste     |
 

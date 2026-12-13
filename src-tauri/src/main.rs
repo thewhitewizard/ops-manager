@@ -1,20 +1,26 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod lifecycle;
 mod questions;
 
 use std::{error::Error, path::PathBuf, sync::Arc};
 
-use ops_core::{HostKeyStore, Workspace};
-use tauri::{App, Manager};
+use ops_core::{HostKeyStore, Workspace, commands::Commands, routines::Routines};
+use tauri::{App, Manager, RunEvent, WindowEvent};
 use tracing_subscriber::EnvFilter;
 
-use crate::questions::{Questions, WindowPrompter};
+use crate::{
+    lifecycle::RoutineObserver,
+    questions::{Questions, WindowPrompter},
+};
 
 /// Points at another SSH configuration, for instance the demo hosts.
 const CONFIG_VARIABLE: &str = "OPS_MANAGER_SSH_CONFIG";
-/// Overrides where Ops Manager keeps the host keys it learned.
+/// Overrides where Ops Manager keeps host keys, commands and routines.
 const DATA_VARIABLE: &str = "OPS_MANAGER_DATA_DIR";
+/// Overrides where routines write their results.
+const RESULTS_VARIABLE: &str = "OPS_MANAGER_RESULTS_DIR";
 
 fn main() {
     tracing_subscriber::fmt()
@@ -22,8 +28,17 @@ fn main() {
         .with_writer(std::io::stderr)
         .init();
 
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // Two instances would run every routine twice, unless they have separate
+    // data. Has to be the first plugin.
+    if path_variable(DATA_VARIABLE).is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            lifecycle::show_window(app);
+        }));
+    }
+    builder
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(setup)
@@ -36,9 +51,33 @@ fn main() {
             commands::close_shell,
             commands::list_containers,
             commands::answer_question,
+            commands::list_commands,
+            commands::save_command,
+            commands::delete_command,
+            commands::script_variables,
+            commands::render_script,
+            commands::list_routines,
+            commands::save_routine,
+            commands::delete_routine,
+            commands::enable_routine,
+            commands::run_routine,
+            commands::list_runs,
+            commands::read_output,
+            commands::open_results,
         ])
-        .run(tauri::generate_context!())
-        .expect("Ops Manager could not start");
+        .build(tauri::generate_context!())
+        .expect("Ops Manager could not start")
+        .run(|app, event| match event {
+            RunEvent::WindowEvent {
+                event: WindowEvent::Destroyed,
+                ..
+            } => lifecycle::window_closed(app),
+            // Without a code, the last window was closed: nobody asked to quit.
+            RunEvent::ExitRequested {
+                code: None, api, ..
+            } if lifecycle::stays_open(app) => api.prevent_exit(),
+            _ => {}
+        });
 }
 
 fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
@@ -46,6 +85,10 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
     let data = match path_variable(DATA_VARIABLE) {
         Some(directory) => directory,
         None => app.path().app_data_dir()?,
+    };
+    let results = match path_variable(RESULTS_VARIABLE) {
+        Some(directory) => directory,
+        None => app.path().document_dir()?.join("Ops Manager"),
     };
     let config = path_variable(CONFIG_VARIABLE).unwrap_or_else(|| ssh.join("config"));
     let host_keys = HostKeyStore::new(
@@ -58,7 +101,14 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
         questions: questions.clone(),
     };
     app.manage(questions);
-    app.manage(Workspace::new(config, host_keys, Arc::new(prompter)));
+    let workspace = Arc::new(Workspace::new(config, host_keys, Arc::new(prompter)));
+    let observer = Arc::new(RoutineObserver(app.handle().clone()));
+    let routines = Arc::new(Routines::new(&data, results, workspace.clone(), observer));
+    app.manage(workspace);
+    app.manage(Commands::new(&data));
+    app.manage(routines.clone());
+    lifecycle::create_tray(app)?;
+    tauri::async_runtime::spawn(routines.follow_schedules());
     Ok(())
 }
 

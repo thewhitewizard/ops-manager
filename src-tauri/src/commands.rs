@@ -1,16 +1,22 @@
 //! Commands the interface can call. Each one is a thin wrapper over the core.
 
+use std::{collections::HashMap, sync::Arc};
+
 use ops_core::{
     Error, Program, ShellId, Workspace,
+    commands::{CommandId, Commands, SavedCommand},
     docker::{Container, ContainerId},
+    routines::{Routine, RoutineId, Routines, Run, Status},
+    script,
     shell::{Exit, Screen, Size},
     ssh_config::HostSummary,
 };
 use serde::{Deserialize, Serialize, Serializer};
 use tauri::{
-    State,
+    AppHandle, State,
     ipc::{Channel, InvokeResponseBody},
 };
+use tauri_plugin_opener::OpenerExt;
 
 use crate::questions::{Questions, Reply};
 
@@ -48,7 +54,7 @@ pub struct HostList {
 }
 
 #[tauri::command]
-pub fn list_hosts(workspace: State<Workspace>) -> Result<HostList> {
+pub fn list_hosts(workspace: State<Arc<Workspace>>) -> Result<HostList> {
     let config = workspace.config()?;
     Ok(HostList {
         hosts: config.hosts(),
@@ -97,7 +103,7 @@ impl Screen for ChannelScreen {
 
 #[tauri::command]
 pub async fn open_shell(
-    workspace: State<'_, Workspace>,
+    workspace: State<'_, Arc<Workspace>>,
     alias: String,
     program: ProgramRequest,
     cols: u32,
@@ -112,28 +118,28 @@ pub async fn open_shell(
 }
 
 #[tauri::command]
-pub fn write_shell(workspace: State<Workspace>, id: ShellId, data: String) {
+pub fn write_shell(workspace: State<Arc<Workspace>>, id: ShellId, data: String) {
     workspace.write(id, data.into_bytes());
 }
 
 #[tauri::command]
-pub fn resize_shell(workspace: State<Workspace>, id: ShellId, cols: u32, rows: u32) {
+pub fn resize_shell(workspace: State<Arc<Workspace>>, id: ShellId, cols: u32, rows: u32) {
     workspace.resize(id, Size { cols, rows });
 }
 
 #[tauri::command]
-pub fn acknowledge_output(workspace: State<Workspace>, id: ShellId, bytes: usize) {
+pub fn acknowledge_output(workspace: State<Arc<Workspace>>, id: ShellId, bytes: usize) {
     workspace.rendered(id, bytes);
 }
 
 #[tauri::command]
-pub fn close_shell(workspace: State<Workspace>, id: ShellId) {
+pub fn close_shell(workspace: State<Arc<Workspace>>, id: ShellId) {
     workspace.close_shell(id);
 }
 
 #[tauri::command]
 pub async fn list_containers(
-    workspace: State<'_, Workspace>,
+    workspace: State<'_, Arc<Workspace>>,
     alias: String,
 ) -> Result<Vec<Container>> {
     Ok(workspace.containers(&alias).await?)
@@ -142,4 +148,85 @@ pub async fn list_containers(
 #[tauri::command]
 pub fn answer_question(questions: State<Questions>, id: u32, reply: Reply) {
     questions.answer(id, reply);
+}
+
+/// A saved command and the variables to ask for.
+#[derive(Serialize)]
+pub struct ListedCommand {
+    #[serde(flatten)]
+    command: SavedCommand,
+    variables: Vec<String>,
+}
+
+#[tauri::command]
+pub fn list_commands(commands: State<Commands>) -> Result<Vec<ListedCommand>> {
+    let list = commands.list()?.into_iter().map(|command| ListedCommand {
+        variables: command.variables(),
+        command,
+    });
+    Ok(list.collect())
+}
+
+#[tauri::command]
+pub fn save_command(commands: State<Commands>, command: SavedCommand) -> Result<CommandId> {
+    Ok(commands.save(command)?)
+}
+
+#[tauri::command]
+pub fn delete_command(commands: State<Commands>, id: CommandId) -> Result<()> {
+    Ok(commands.delete(id)?)
+}
+
+#[tauri::command]
+pub fn script_variables(script: String) -> Vec<String> {
+    script::variables(&script)
+}
+
+#[tauri::command]
+pub fn render_script(script: String, values: HashMap<String, String>) -> String {
+    script::render(&script, &values)
+}
+
+#[tauri::command]
+pub fn list_routines(routines: State<Arc<Routines>>) -> Result<Vec<Status>> {
+    Ok(routines.list()?)
+}
+
+#[tauri::command]
+pub fn save_routine(routines: State<Arc<Routines>>, routine: Routine) -> Result<RoutineId> {
+    Ok(routines.save(routine)?)
+}
+
+#[tauri::command]
+pub fn delete_routine(routines: State<Arc<Routines>>, id: RoutineId) -> Result<()> {
+    Ok(routines.delete(id)?)
+}
+
+#[tauri::command]
+pub fn enable_routine(routines: State<Arc<Routines>>, id: RoutineId, enabled: bool) -> Result<()> {
+    Ok(routines.enable(id, enabled)?)
+}
+
+#[tauri::command]
+pub async fn run_routine(routines: State<'_, Arc<Routines>>, id: RoutineId) -> Result<()> {
+    Ok(routines.run_now(id).await?)
+}
+
+#[tauri::command]
+pub fn list_runs(routines: State<Arc<Routines>>, id: RoutineId) -> Result<Vec<Run>> {
+    Ok(routines.runs(id)?)
+}
+
+#[tauri::command]
+pub async fn read_output(routines: State<'_, Arc<Routines>>, run: u32) -> Result<String> {
+    Ok(routines.output(run)?)
+}
+
+#[tauri::command]
+pub fn open_results(app: AppHandle, routines: State<Arc<Routines>>, id: RoutineId) -> Result<()> {
+    let folder = routines.folder(id)?.display().to_string();
+    app.opener()
+        .open_path(folder, None::<&str>)
+        .map_err(|error| Error::Io(std::io::Error::other(error)))?;
+    Ok(())
 }

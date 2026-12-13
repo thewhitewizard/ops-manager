@@ -52,6 +52,12 @@ impl Questions {
         }
     }
 
+    /// Gives up on every question, when nobody can answer any more.
+    pub fn cancel_all(&self) {
+        // Dropping the senders counts as a cancellation.
+        self.lock().waiting.clear();
+    }
+
     fn register(&self) -> (u32, oneshot::Receiver<Reply>) {
         let (sender, receiver) = oneshot::channel();
         let mut pending = self.lock();

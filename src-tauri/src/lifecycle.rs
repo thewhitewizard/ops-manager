@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use ops_core::{
     Workspace,
+    assistant::Assistant,
     routines::{Observer, Outcome, Routine, Routines, Run},
 };
 use tauri::{
@@ -81,6 +82,7 @@ pub fn stays_open(app: &AppHandle) -> bool {
 pub fn window_closed(app: &AppHandle) {
     app.state::<Arc<Workspace>>().close_shells();
     app.state::<Questions>().cancel_all();
+    app.state::<Assistant>().forget_all();
 }
 
 /// Tells the interface and the user about routines.

@@ -51,6 +51,15 @@ pub enum Error {
     )]
     ClaudeMissing,
 
+    #[error(
+        "Claude Code is not installed on this computer. See https://claude.com/claude-code, then \
+         run it once to log in."
+    )]
+    LocalClaudeMissing,
+
+    #[error("{0}")]
+    Assistant(String),
+
     #[error("{0}")]
     Project(String),
 

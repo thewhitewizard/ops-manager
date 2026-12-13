@@ -2,8 +2,10 @@
 //!
 //! [`Workspace`] is the entry point: it owns the SSH configuration, one
 //! connection per host, and the shells multiplexed on those connections.
-//! [`commands`] and [`routines`] hold what the user saved to run later.
+//! [`commands`] and [`routines`] hold what the user saved to run later, and
+//! [`assistant`] talks to Claude about a host.
 
+pub mod assistant;
 mod auth;
 pub mod claude;
 pub mod commands;

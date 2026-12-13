@@ -4,6 +4,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use ops_core::{
     Error, Program, ShellId, Workspace,
+    assistant::{Assistant, Outcome},
     claude::{Launch, Started},
     commands::{CommandId, Commands, SavedCommand},
     disk::Disk,
@@ -301,4 +302,40 @@ pub fn open_results(app: AppHandle, routines: State<Arc<Routines>>, id: RoutineI
         .open_path(folder, None::<&str>)
         .map_err(|error| Error::Io(std::io::Error::other(error)))?;
     Ok(())
+}
+
+/// Resolves to the whole reply, also sent on `text` as it is written.
+#[tauri::command]
+pub async fn ask_assistant(
+    assistant: State<'_, Assistant>,
+    alias: String,
+    message: String,
+    fresh: bool,
+    text: Channel<String>,
+) -> Result<String> {
+    let reply = assistant.ask(&alias, &message, fresh, |piece| {
+        let _ = text.send(piece.to_owned());
+    });
+    Ok(reply.await?)
+}
+
+/// Runs a command the user approved in the assistant.
+#[tauri::command]
+pub async fn run_suggestion(
+    assistant: State<'_, Assistant>,
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+    script: String,
+) -> Result<Outcome> {
+    Ok(assistant.run(&workspace, &alias, &script).await?)
+}
+
+#[tauri::command]
+pub async fn stop_assistant(assistant: State<'_, Assistant>, alias: String) -> Result<()> {
+    Ok(assistant.stop(&alias).await?)
+}
+
+#[tauri::command]
+pub fn forget_assistant(assistant: State<Assistant>, alias: String) {
+    assistant.forget(&alias);
 }

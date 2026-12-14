@@ -346,7 +346,7 @@ header {
 }
 
 .titled:not(.active) .body {
-  opacity: 0.62;
+  opacity: var(--inactive);
 }
 
 .note {

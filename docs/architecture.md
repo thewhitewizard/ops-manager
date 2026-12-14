@@ -192,6 +192,9 @@ active (`src-tauri/src/lifecycle.rs`).
 Panes are positioned from rectangles computed from the split tree, not from nested elements.
 Splitting or closing a pane therefore never recreates the other terminals.
 
+Colours are variables in `styles/base.css`, with a second set for the light theme; those of the shells are
+in `terminal/theme.ts`, as xterm cannot read the former. A test checks that text stays readable.
+
 ## Adding to it
 
 Anything new a model can suggest has to go through the user before it runs, and so does anything it

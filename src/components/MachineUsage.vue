@@ -61,7 +61,7 @@ const full = (share: number) => [{ part: "taken", share }];
 }
 
 .machine :deep(.taken) {
-  --part: var(--text-muted);
+  --part: var(--gauge);
 }
 
 .stale {

@@ -3,7 +3,10 @@ import { reactive, watch } from "vue";
 const STORAGE_KEY = "preferences";
 const FONT_SIZES = { min: 9, max: 24, initial: 13 };
 
+export type ThemeChoice = "dark" | "light" | "system";
+
 const defaults = {
+  theme: "dark" as ThemeChoice,
   sidebarVisible: true,
   sidebarWidth: 228,
   panelVisible: true,

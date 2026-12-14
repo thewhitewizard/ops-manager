@@ -103,12 +103,6 @@ usePolling(() => [props.alias, props.connected], refresh, CHECK_MS);
   padding: 4px 14px 12px;
   overflow-y: auto;
   border-top: 1px solid var(--line);
-
-  --images: #82aad8;
-  --volumes: #b59ad6;
-  --build-cache: #d0966b;
-  --containers: #6fb3ae;
-  --other: #8d8c87;
 }
 
 .usage :deep(.images) {

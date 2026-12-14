@@ -409,7 +409,7 @@ code {
 }
 
 .titled:not(.active) .results {
-  opacity: 0.62;
+  opacity: var(--inactive);
 }
 
 details {

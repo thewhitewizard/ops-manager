@@ -1,0 +1,35 @@
+import { expect, it } from "vitest";
+import css from "./base.css?raw";
+
+function coloursOf(block: string): Record<string, string> {
+  return Object.fromEntries(
+    [...block.matchAll(/--([\w-]+): (#[0-9a-f]{6});/g)].map((found) => [found[1], found[2]]),
+  );
+}
+
+function luminance(colour: string): number {
+  const [red, green, blue] = [1, 3, 5].map((start) => {
+    const value = parseInt(colour.slice(start, start + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+it("keeps text readable in both themes", () => {
+  const [dark, light] = css.split(':root[data-theme="light"]').map(coloursOf);
+  for (const theme of [dark!, light!]) {
+    for (const surface of ["terminal", "chrome", "overlay"]) {
+      for (const text of ["text", "text-muted", "text-faint", "accent", "good", "warn", "bad"]) {
+        const ratio = contrast(theme[text]!, theme[`surface-${surface}`]!);
+        expect(ratio, `${text} on ${surface}`).toBeGreaterThan(4);
+      }
+    }
+  }
+  // Softer than black on white, which is 21.
+  expect(contrast(light!.text!, light!["surface-terminal"]!)).toBeLessThan(12);
+});

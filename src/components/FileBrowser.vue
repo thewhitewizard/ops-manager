@@ -256,11 +256,11 @@ function fold(row: EntryRow, expand: boolean) {
 }
 
 .receiving {
-  background: rgb(130 170 216 / 7%);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 
 .target {
-  background: rgb(130 170 216 / 16%);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .buttons {

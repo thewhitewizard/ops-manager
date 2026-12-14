@@ -130,7 +130,7 @@ function drag(event: PointerEvent, { split, axis, area: shared }: Divider) {
 
 .divider:hover::after,
 .divider:active::after {
-  background: rgb(255 255 255 / 30%);
+  background: var(--divider-hover);
 }
 
 .divider.row {

@@ -13,6 +13,7 @@ import { computer } from "../state/hosts";
 import { openMenu } from "../state/interface";
 import { preferences, showPanel } from "../state/preferences";
 import { routineList } from "../state/routines";
+import { chooseTheme, switchTheme, theme } from "../state/theme";
 import { transferList } from "../state/transfers";
 import { loadTunnels, places, refreshTunnels, visitPlace } from "../state/tunnels";
 import { refreshUsage, usageOf } from "../state/usage";
@@ -77,6 +78,8 @@ const machine = computed(() => {
     memoryLevel: fullness(takenShare(memory)),
   };
 });
+
+const otherTheme = computed(() => (theme.value === "light" ? "dark" : "light"));
 
 /** The fullest disk, when it is about to be full. */
 const disk = computed(() => {
@@ -218,6 +221,17 @@ function showTunnels(event: MouseEvent) {
       <Icon name="tunnel" />
       <span>{{ tunnelText }}</span>
     </button>
+    <button
+      type="button"
+      class="theme"
+      :title="`Switch to the ${otherTheme} theme\nRight-click to follow the system`"
+      :aria-label="`Switch to the ${otherTheme} theme`"
+      @mousedown.prevent
+      @click="switchTheme"
+      @contextmenu="chooseTheme"
+    >
+      <Icon :name="otherTheme === 'light' ? 'sun' : 'moon'" />
+    </button>
     <span v-if="version" class="version">{{ version }}</span>
   </footer>
 </template>
@@ -273,6 +287,10 @@ button svg {
 
 .space {
   flex: 1;
+}
+
+.theme {
+  flex: none;
 }
 
 .version {

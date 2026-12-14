@@ -56,7 +56,7 @@ function submit() {
 
 <style scoped>
 p {
-  background: rgb(0 0 0 / 35%);
+  background: var(--backdrop);
 }
 
 h2 {

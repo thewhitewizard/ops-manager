@@ -36,7 +36,7 @@ dialog {
 }
 
 dialog::backdrop {
-  background: rgb(0 0 0 / 35%);
+  background: var(--backdrop);
 }
 
 .small {

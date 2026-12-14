@@ -17,6 +17,26 @@
   --warn: #d9b56a;
   --bad: #e0796b;
 
+  --images: #82aad8;
+  --volumes: #b59ad6;
+  --build-cache: #d0966b;
+  --containers: #6fb3ae;
+  --other: #8d8c87;
+  --gauge: #a9a8a3;
+  --inactive: 0.62;
+
+  --field: rgb(0 0 0 / 18%);
+  --button-hover: rgb(255 255 255 / 14%);
+  --primary-hover: #fff;
+  --ring: rgb(255 255 255 / 22%);
+  --divider-hover: rgb(255 255 255 / 30%);
+  --scrollbar: rgb(255 255 255 / 16%);
+  --scrollbar-hover: rgb(255 255 255 / 28%);
+  --backdrop: rgb(0 0 0 / 35%);
+  --found: #5c4d28;
+  --found-current: #9a7a2e;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23a9a8a3' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
+
   --radius: 6px;
   --radius-large: 10px;
   --bar-height: 40px;
@@ -30,6 +50,54 @@
   font: 13px / 1.4 var(--font-ui);
   color: var(--text);
   background: var(--surface-terminal);
+}
+
+/*
+ * Warm paper rather than white, and dark grey rather than black: a bright
+ * window next to dark ones must not dazzle. Text keeps a contrast of 4.5 or
+ * more on the terminal, the chrome and what floats above them.
+ */
+:root[data-theme="light"] {
+  --surface-terminal: #f4f1ea;
+  --surface-chrome: #eae6dd;
+  --surface-raised: #ded9ce;
+  --surface-overlay: #f9f7f2;
+  --hover: rgb(70 60 40 / 6%);
+  --selected: rgb(70 60 40 / 11%);
+  --line: rgb(70 60 40 / 13%);
+  --line-strong: rgb(70 60 40 / 22%);
+
+  --text: #35332e;
+  --text-muted: #5b5851;
+  --text-faint: #68655d;
+
+  --accent: #386593;
+  --good: #3a6b45;
+  --warn: #7c560d;
+  --bad: #a93f32;
+
+  --images: #5b86b5;
+  --volumes: #8f73b3;
+  --build-cache: #b5774a;
+  --containers: #4b918c;
+  --other: #8f8b81;
+  --gauge: #7d7970;
+  --inactive: 0.8;
+
+  --field: rgb(255 255 255 / 45%);
+  --button-hover: rgb(70 60 40 / 17%);
+  --primary-hover: #1f1e1b;
+  --ring: rgb(70 60 40 / 38%);
+  --divider-hover: rgb(70 60 40 / 40%);
+  --scrollbar: rgb(70 60 40 / 24%);
+  --scrollbar-hover: rgb(70 60 40 / 40%);
+  --backdrop: rgb(70 60 40 / 24%);
+  --found: #efdda6;
+  --found-current: #e2b95f;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235b5851' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
+  --shadow-overlay: 0 16px 48px rgb(70 60 40 / 20%), 0 2px 8px rgb(70 60 40 / 14%);
+
+  color-scheme: light;
 }
 
 *,
@@ -102,7 +170,7 @@ ul {
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: rgb(0 0 0 / 18%);
+  background: var(--field);
 }
 
 textarea.field {
@@ -118,7 +186,7 @@ textarea.field {
 select.field {
   padding-right: 28px;
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23a9a8a3' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
+  background-image: var(--arrow);
   background-position: right 8px center;
   background-repeat: no-repeat;
 }
@@ -144,17 +212,17 @@ select.field option {
 }
 
 .button:hover {
-  background: rgb(255 255 255 / 14%);
+  background: var(--button-hover);
 }
 
 .button.primary {
   background: var(--text);
-  color: #1b1b1b;
+  color: var(--surface-terminal);
   font-weight: 600;
 }
 
 .button.primary:hover {
-  background: #fff;
+  background: var(--primary-hover);
 }
 
 .button:disabled {
@@ -204,11 +272,11 @@ select.field option {
 
 /* Matches of the find bar in a file, in the colours of a terminal. */
 ::highlight(found) {
-  background: #5c4d28;
+  background: var(--found);
 }
 
 ::highlight(found-current) {
-  background: #9a7a2e;
+  background: var(--found-current);
 }
 
 /* State of something: a host, a container, a routine. */
@@ -217,7 +285,7 @@ select.field option {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 22%);
+  box-shadow: inset 0 0 0 1.5px var(--ring);
 }
 
 .light.good,
@@ -246,12 +314,12 @@ select.field option {
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 5px;
-  background: rgb(255 255 255 / 16%);
+  background: var(--scrollbar);
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(255 255 255 / 28%);
+  background-color: var(--scrollbar-hover);
 }
 
 @media (prefers-reduced-motion: reduce) {

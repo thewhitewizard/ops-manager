@@ -106,6 +106,14 @@ The CPU is an average over the last 5 seconds. Memory that Linux keeps for files
 program needs it, counts as available. The **Containers** view adds cores, load and swap. These figures
 come from Linux hosts only.
 
+### Themes
+
+The sun or moon next to the version switches between dark and light. Right-click it to follow the system.
+The light theme uses the tones of paper instead of white, to be easy on the eyes. Shells follow, even
+those already open.
+
+![The light theme](docs/light.png)
+
 ### Commands
 
 Save `cd /opt/{project} && docker compose ps` as "Project status", then double-click it, or press

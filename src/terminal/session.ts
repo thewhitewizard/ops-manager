@@ -17,7 +17,8 @@ import {
   type Exit,
   type Program,
 } from "../ipc";
-import { FONT_FAMILY, SEARCH_COLOURS, THEME } from "./theme";
+import type { Theme } from "../state/theme";
+import { FONT_FAMILY, SEARCH_COLOURS, THEMES } from "./theme";
 
 /** Rendered output is reported in steps of this size, not byte by byte. */
 const ACKNOWLEDGE_STEP = 128 * 1024;
@@ -74,6 +75,7 @@ export class TerminalSession {
     private readonly program: Program,
     private readonly events: SessionEvents,
     fontSize: number,
+    private theme: Theme,
     /** Set when the program runs on this computer, under Windows. */
     private readonly windowsBuild: number | null = null,
   ) {
@@ -87,7 +89,7 @@ export class TerminalSession {
       minimumContrastRatio: 4.5,
       overviewRuler: { width: SCROLLBAR_WIDTH },
       scrollback: SCROLLBACK_LINES,
-      theme: THEME,
+      theme: THEMES[theme],
       windowsPty: windowsBuild ? { backend: "conpty", buildNumber: windowsBuild } : undefined,
     });
     this.terminal.loadAddon(this.fitter);
@@ -149,6 +151,11 @@ export class TerminalSession {
   setFontSize(size: number) {
     this.terminal.options.fontSize = size;
     this.fit();
+  }
+
+  setTheme(theme: Theme) {
+    this.theme = theme;
+    this.terminal.options.theme = THEMES[theme];
   }
 
   async connect() {
@@ -232,7 +239,7 @@ export class TerminalSession {
   }
 
   find(text: string, direction: "next" | "previous" = "next", incremental = false) {
-    const options = { decorations: SEARCH_COLOURS, incremental };
+    const options = { decorations: SEARCH_COLOURS[this.theme], incremental };
     if (direction === "next") this.search.findNext(text, options);
     else this.search.findPrevious(text, options);
   }

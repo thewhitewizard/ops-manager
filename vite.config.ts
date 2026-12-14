@@ -10,5 +10,6 @@ export default defineConfig({
     watch: { ignored: ["**/src-tauri/**", "**/crates/**", "**/target/**"] },
   },
   build: { target: "es2023", chunkSizeWarningLimit: 900 },
-  test: { include: ["src/**/*.test.ts"] },
+  // Style sheets are empty in tests otherwise.
+  test: { include: ["src/**/*.test.ts"], css: true },
 });

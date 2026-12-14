@@ -8,8 +8,10 @@ import { refreshCommands } from "./state/commands";
 import { loadComputer, refreshHosts } from "./state/hosts";
 import { listenForQuestions } from "./state/questions";
 import { followRoutines } from "./state/routines";
+import { followTheme } from "./state/theme";
 import { FONT_NAME } from "./terminal/theme";
 
+followTheme();
 installShortcuts();
 void listenForQuestions();
 void loadComputer();

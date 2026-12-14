@@ -18,8 +18,8 @@ use russh_sftp::{
     server::Handler,
 };
 
-/// Where the demo hosts keep the project. Git Bash finds it there as well.
-pub const PROJECT: &str = "/tmp/bookshop";
+/// Where the project seems to be on the demo hosts.
+pub const PROJECT: &str = "/srv/bookshop";
 const LINK: (&str, &str) = ("current", "api");
 const SECRET: &str = "private";
 
@@ -158,7 +158,7 @@ fn attributes(path: &str) -> Result<FileAttributes, StatusCode> {
         link.set_type(FileMode::LNK);
         return Ok(link);
     }
-    if path == "/" || path == "/tmp" {
+    if path == "/" || path == "/srv" {
         return Ok(FileAttributes::dummy());
     }
     let metadata = fs::metadata(local(path)?).map_err(|_| StatusCode::NoSuchFile)?;
@@ -175,8 +175,8 @@ fn local(path: &str) -> Result<PathBuf, StatusCode> {
 
 fn names(path: &str) -> Result<Vec<String>, StatusCode> {
     match path {
-        "/" => return Ok(vec!["tmp".into()]),
-        "/tmp" => return Ok(vec!["bookshop".into()]),
+        "/" => return Ok(vec!["srv".into()]),
+        "/srv" => return Ok(vec!["bookshop".into()]),
         _ => {}
     }
     let entries = fs::read_dir(local(path)?).map_err(|_| StatusCode::NoSuchFile)?;

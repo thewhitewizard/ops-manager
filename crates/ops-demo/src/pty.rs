@@ -3,8 +3,9 @@
 use std::{
     error::Error,
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::Stdio,
+    sync::OnceLock,
 };
 
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
@@ -111,20 +112,49 @@ fn shell_program() -> &'static str {
     }
 }
 
+/// Makes a shell of this computer look like one of the host, whose project is
+/// elsewhere, and say where it is.
+const START: &str = r#"
+root=$PWD
+project=/srv/bookshop
+cd() {
+  case "$1" in
+    "$project"*) builtin cd "$root${1#"$project"}" ;;
+    *) builtin cd "$@" ;;
+  esac
+}
+arrive() {
+  folder=${PWD/#"$root"/$project}
+  printf %s "$folder" > "$OPS_DEMO_FOLDER"
+}
+PROMPT_COMMAND=arrive
+PS1='\[\e[32m\]deploy@$OPS_DEMO_HOST\[\e[0m\]:\[\e[34m\]$folder\[\e[0m\]\$ '
+"#;
+
+fn start_file() -> PathBuf {
+    static FILE: OnceLock<PathBuf> = OnceLock::new();
+    let create = || {
+        let file = std::env::temp_dir().join("ops-demo.bashrc");
+        if let Err(error) = std::fs::write(&file, START) {
+            eprintln!("demo shell: {error}");
+        }
+        file
+    };
+    FILE.get_or_init(create).clone()
+}
+
 /// The shell writes where it is in the file `folder`.
 fn shell(name: &str, folder: &Path) -> CommandBuilder {
     let program = shell_program();
     let mut command = CommandBuilder::new(program);
     if program.contains("bash") {
-        command.args(["--noprofile", "--norc", "-i"]);
+        command.arg("--rcfile");
+        command.arg(start_file());
+        command.arg("-i");
     }
     command.env("TERM", "xterm-256color");
-    command.env(
-        "PS1",
-        format!(r"\[\e[32m\]deploy@{name}\[\e[0m\]:\[\e[34m\]\w\[\e[0m\]\$ "),
-    );
+    command.env("OPS_DEMO_HOST", name);
     command.env("OPS_DEMO_FOLDER", folder);
-    command.env("PROMPT_COMMAND", r#"printf %s "$PWD" > "$OPS_DEMO_FOLDER""#);
     command.cwd(files::project());
     command
 }

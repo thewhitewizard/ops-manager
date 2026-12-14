@@ -10,7 +10,7 @@ use ops_core::{
 };
 use support::*;
 
-const PROJECT: &str = "/tmp/bookshop";
+const PROJECT: &str = "/srv/bookshop";
 
 #[tokio::test]
 async fn lists_folders_first_and_follows_links() {
@@ -123,5 +123,5 @@ async fn follows_each_shell() {
         window: 0,
     };
     let (window, _window_events) = bench.run("web", Program::TmuxWindow(window)).await.unwrap();
-    assert_eq!(place(window).await.as_deref(), Some("/tmp/bookshop/api"));
+    assert_eq!(place(window).await.as_deref(), Some("/srv/bookshop/api"));
 }

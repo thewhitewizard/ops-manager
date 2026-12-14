@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { getVersion } from "@tauri-apps/api/app";
+import { computed, onMounted, ref } from "vue";
 import type { Host } from "../ipc";
 import { isMac } from "../shortcuts";
 import { addressOf, hostList, matchHosts } from "../state/hosts";
@@ -10,6 +11,8 @@ import AppLogo from "./AppLogo.vue";
 import ResizeHandle from "./ResizeHandle.vue";
 
 const query = ref("");
+const version = ref("");
+onMounted(async () => (version.value = await getVersion()));
 
 const visible = computed(() => matchHosts(hostList.hosts, query.value));
 const openShells = computed(() => {
@@ -85,6 +88,7 @@ function moveSelection(event: KeyboardEvent) {
     <p v-if="hostList.error" class="note bad">{{ hostList.error }}</p>
     <p v-else-if="query && visible.length === 0" class="note">No host matches “{{ query }}”.</p>
     <p v-for="warning in hostList.warnings" :key="warning" class="note">{{ warning }}</p>
+    <footer v-if="version">Version {{ version }}</footer>
     <ResizeHandle
       v-model="preferences.sidebarWidth"
       edge="right"
@@ -169,6 +173,14 @@ h1 {
   color: var(--text-muted);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
+}
+
+footer {
+  flex: none;
+  padding: 6px 16px 10px;
+  color: var(--text-faint);
+  font-size: 11.5px;
+  user-select: text;
 }
 
 .note {

@@ -3073,7 +3073,7 @@ dependencies = [
 
 [[package]]
 name = "ops-core"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -3095,7 +3095,7 @@ dependencies = [
 
 [[package]]
 name = "ops-demo"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "portable-pty",
  "russh",
@@ -3106,7 +3106,7 @@ dependencies = [
 
 [[package]]
 name = "ops-manager"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "ops-core",

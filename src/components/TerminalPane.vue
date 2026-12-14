@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { THIS_COMPUTER, type Exit } from "../ipc";
+import { excerptOf, originOf } from "../model/assistant";
+import { shortcutLabel } from "../shortcuts";
+import { attachExcerpt } from "../state/assistant";
 import { computer } from "../state/hosts";
 import { covered, overlay } from "../state/interface";
 import { preferences } from "../state/preferences";
@@ -14,6 +17,7 @@ import {
 } from "../state/workspace";
 import { TerminalSession } from "../terminal/session";
 import FindBar from "./FindBar.vue";
+import Icon from "./Icon.vue";
 import IconButton from "./IconButton.vue";
 
 const props = defineProps<{
@@ -28,6 +32,7 @@ const screen = ref<HTMLElement>();
 const reconnectButton = ref<HTMLButtonElement>();
 /** Why the shell is gone, when the pane stays open to say it. */
 const notice = ref("");
+const selected = ref(false);
 
 const local = props.pane.alias === THIS_COMPUTER;
 
@@ -38,6 +43,8 @@ const session = new TerminalSession(
     connected: () => setStatus(props.pane.id, "open"),
     exited,
     failed: (error) => (error.cancelled ? closePane(props.pane.id) : end(error.message)),
+    selected: (some) => (selected.value = some),
+    asked: askAboutSelection,
   },
   preferences.fontSize,
   local ? computer.windowsBuild : null,
@@ -58,6 +65,14 @@ async function end(reason: string) {
   setStatus(props.pane.id, "ended");
   await nextTick();
   if (props.active) reconnectButton.value?.focus();
+}
+
+/** The assistant is about hosts only. */
+function askAboutSelection() {
+  if (local || !selected.value) return;
+  const text = excerptOf(session.takeSelection());
+  const origin = originOf(props.pane.program, props.pane.title);
+  if (text) attachExcerpt(props.pane.alias, { text, origin });
 }
 
 function reconnect() {
@@ -148,6 +163,17 @@ watch(
       />
     </header>
     <div ref="screen" class="screen" @contextmenu.prevent="session.copyOrPaste()" />
+    <button
+      v-if="selected && !local && overlay.searchingPane !== pane.id"
+      type="button"
+      class="ask"
+      :title="`Ask Claude about the selection (${shortcutLabel('L')})`"
+      @mousedown.prevent
+      @click="askAboutSelection"
+    >
+      <Icon name="assistant" />
+      Ask Claude
+    </button>
     <FindBar v-if="overlay.searchingPane === pane.id" :session="session" />
     <p v-if="pane.status === 'connecting'" class="connecting" role="status">
       {{ local ? `Starting ${computer.shell}…` : `Connecting to ${pane.alias}…` }}
@@ -202,6 +228,27 @@ header {
 
 .titled:not(.active) .screen {
   opacity: 0.62;
+}
+
+.ask {
+  position: absolute;
+  /* Above the layers of the terminal. */
+  z-index: 2;
+  right: 20px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay);
+}
+
+.ask:hover {
+  background: var(--surface-raised);
 }
 
 .connecting {

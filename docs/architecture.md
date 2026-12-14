@@ -118,6 +118,8 @@ block marked `run` at the end of a reply, read by `model/assistant.ts` once the 
   what the user approves. `Assistant::run` runs it through `Workspace::run`.
 - Output is cut in the middle past 32 KiB and stripped of what does not show, so the user sees
   everything that is sent.
+- A selection is cleaned and cut the same way by `model/assistant.ts`, then shown in an editable field
+  next to the question. Its origin, such as a container, is sent with it.
 - Claude is told what it cannot know: that a command was edited, not run, or that its output is kept
   back.
 - Conversations are not written to disk. A process takes about 140 MB until its conversation ends.

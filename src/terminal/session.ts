@@ -37,6 +37,10 @@ export interface SessionEvents {
   connected(): void;
   exited(exit: Exit): void;
   failed(error: CommandError): void;
+  /** Some text is now selected, or no longer is. */
+  selected(some: boolean): void;
+  /** The user wants to ask about what is selected. */
+  asked(): void;
 }
 
 /** One terminal on screen and the shell behind it. */
@@ -100,11 +104,14 @@ export class TerminalSession {
       void this.sendInput();
     });
     this.terminal.onWriteParsed(() => this.watchForPrompt());
+    this.terminal.onSelectionChange(() => this.reportSelection());
     this.terminal.onResize(() => this.scheduleResize());
   }
 
   mount(element: HTMLElement) {
     this.terminal.open(element);
+    // xterm says nothing when the text selected is the same as the last time.
+    element.addEventListener("mouseup", () => this.reportSelection());
     this.show();
   }
 
@@ -233,6 +240,17 @@ export class TerminalSession {
     this.focus();
   }
 
+  private reportSelection() {
+    this.events.selected(this.terminal.hasSelection());
+  }
+
+  /** Hands over the selected text, which is then no longer selected. */
+  takeSelection(): string {
+    const selection = this.terminal.getSelection();
+    this.terminal.clearSelection();
+    return selection;
+  }
+
   /** Right click: copies the selection, or pastes when there is none. */
   async copyOrPaste() {
     if (!this.copySelection()) await this.paste();
@@ -312,6 +330,8 @@ export class TerminalSession {
       this.copySelection();
     } else if (key === "v" && (command || plainControl)) {
       void this.paste();
+    } else if (key === "l" && command) {
+      this.events.asked();
     } else {
       return true;
     }

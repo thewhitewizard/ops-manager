@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue";
-import { conversationOf, newConversation, sendDraft, stop } from "../state/assistant";
+import { conversationOf, isReady, newConversation, sendDraft, stop } from "../state/assistant";
 import { preferences } from "../state/preferences";
 import { activeHost, activePane } from "../state/workspace";
 import AssistantReply from "./AssistantReply.vue";
@@ -23,6 +23,10 @@ const thinking = computed(() => {
 const history = ref<HTMLElement>();
 const field = ref<HTMLTextAreaElement>();
 onMounted(() => field.value?.focus());
+watch(
+  () => conversation.value.excerpt,
+  (excerpt) => excerpt && field.value?.focus(),
+);
 
 /** Follows what is written, unless the user went back to read something. */
 watch(
@@ -84,10 +88,14 @@ function restart() {
       <div ref="history" class="history">
         <div v-if="!conversation.entries.length" class="note">
           <p>Describe a problem on {{ alias }}, or ask what you want to know.</p>
+          <p>To ask about something in a terminal, select it and press Ask Claude.</p>
           <p>Claude suggests commands. None runs, and no output is sent, until you agree to it.</p>
         </div>
         <template v-for="(entry, index) in conversation.entries" :key="index">
-          <p v-if="entry.type === 'question'" class="question">{{ entry.text }}</p>
+          <div v-if="entry.type === 'question'" class="question">
+            <p>{{ entry.text }}</p>
+            <pre v-if="entry.excerpt">{{ entry.excerpt }}</pre>
+          </div>
           <p v-else-if="entry.type === 'failure'" class="failure">{{ entry.text }}</p>
           <template v-else>
             <AssistantReply v-if="entry.text" :text="entry.text" />
@@ -103,7 +111,24 @@ function restart() {
         <p v-if="thinking" class="thinking" role="status">Thinking…</p>
       </div>
 
-      <form @submit.prevent="sendDraft(alias)">
+      <section v-if="conversation.excerpt" class="excerpt" aria-label="Selection to send">
+        <div class="origin">
+          <span class="truncate">From {{ conversation.excerpt.origin }}</span>
+          <IconButton
+            icon="close"
+            label="Remove the selection"
+            small
+            @click="conversation.excerpt = null"
+          />
+        </div>
+        <textarea
+          v-model="conversation.excerpt.text"
+          spellcheck="false"
+          aria-label="Selected text"
+        />
+        <p>Remove anything private before sending.</p>
+      </section>
+      <form :class="{ joined: conversation.excerpt }" @submit.prevent="sendDraft(alias)">
         <textarea
           ref="field"
           v-model="conversation.draft"
@@ -111,13 +136,11 @@ function restart() {
           rows="2"
           spellcheck="false"
           :aria-label="`Ask about ${alias}`"
-          :placeholder="`Ask about ${alias}`"
+          :placeholder="conversation.excerpt ? 'Explain this' : `Ask about ${alias}`"
           @keydown.enter.exact="submit"
         />
         <button v-if="busy" type="button" class="button" @click="stop(alias)">Stop</button>
-        <button v-else type="submit" class="button" :disabled="!conversation.draft.trim()">
-          Send
-        </button>
+        <button v-else type="submit" class="button" :disabled="!isReady(conversation)">Send</button>
       </form>
     </template>
   </aside>
@@ -189,6 +212,15 @@ h2 {
   white-space: pre-wrap;
 }
 
+.question pre {
+  max-height: 120px;
+  margin: 7px 0 2px;
+  overflow: auto;
+  color: var(--text-muted);
+  font: 11px / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+}
+
 .failure {
   color: var(--bad);
   white-space: pre-wrap;
@@ -196,6 +228,41 @@ h2 {
 
 .thinking {
   color: var(--text-faint);
+}
+
+.excerpt {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 0;
+  border-top: 1px solid var(--line);
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.origin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.excerpt textarea {
+  width: 100%;
+  max-height: 24vh;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-terminal);
+  color: var(--text-muted);
+  font: 11px / 1.5 var(--font-mono);
+  field-sizing: content;
+  resize: none;
+  word-break: break-all;
+}
+
+form.joined {
+  border-top: 0;
 }
 
 form {

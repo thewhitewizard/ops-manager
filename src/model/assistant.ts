@@ -1,4 +1,17 @@
-/** What Claude writes, and what it is told about commands. */
+/** What Claude writes, and what it is told about commands and terminals. */
+
+import type { Program } from "../ipc";
+
+/** Part of a terminal, to ask about. */
+export interface Excerpt {
+  text: string;
+  /** Where it comes from, such as "the logs of web". */
+  origin: string;
+}
+
+/** What is kept of a long excerpt: its start, and more of its end. */
+const EXCERPT_HEAD = 8 * 1024;
+const EXCERPT_TAIL = 24 * 1024;
 
 export interface Span {
   type: "text" | "strong" | "code";
@@ -107,6 +120,41 @@ export function describeRun(script: string, status: number | null, output: strin
     end,
     output.trim() ? `Its output:\n<output>\n${output}\n</output>` : "It printed nothing.",
   ].join("\n");
+}
+
+/** Where the text of a terminal comes from. */
+export function originOf(program: Program, title: string): string {
+  switch (program.type) {
+    case "containerLogs":
+      return `the logs of ${title}`;
+    case "containerShell":
+      return `a shell in ${title}`;
+    case "tmuxWindow":
+      return `the tmux window ${title}`;
+    default:
+      return "a shell on the host";
+  }
+}
+
+/** Text as the user will see it before sending it: nothing hidden, nor endless. */
+export function excerptOf(selection: string): string {
+  const text = selection
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\p{Cf}\p{Zl}\p{Zp}]|(?![\n\t])\p{Cc}/gu, "")
+    .replace(/[^\S\n]+$/gm, "")
+    .replace(/^\n+|\n+$/g, "");
+  const dropped = text.length - EXCERPT_HEAD - EXCERPT_TAIL;
+  if (dropped <= 0) return text;
+  const [head, tail] = [text.slice(0, EXCERPT_HEAD), text.slice(-EXCERPT_TAIL)];
+  return `${head}\n[${dropped} characters left out]\n${tail}`;
+}
+
+/** Asks about an excerpt. Without a question, `language` is the one to answer in. */
+export function askAbout({ text, origin }: Excerpt, question: string, language: string): string {
+  const asked =
+    question ||
+    `Explain this. Answer in ${language}, unless I have been writing to you in another language.`;
+  return `${asked}\n\nThis comes from ${origin}:\n<output>\n${text}\n</output>`;
 }
 
 /** Adds to a message what Claude cannot know about its last suggestion. */

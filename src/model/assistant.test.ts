@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { describeRun, readReply, withContext } from "./assistant";
+import { askAbout, describeRun, excerptOf, originOf, readReply, withContext } from "./assistant";
 
 const run = (script: string) => `\`\`\`run\n${script}\n\`\`\``;
 
@@ -64,6 +64,25 @@ it("tells how a command went", () => {
   expect(describeRun("df -h", 0, "10%\n")).toContain("Exit status: 0\nIts output:\n<output>\n10%");
   expect(describeRun("true", 0, "\n")).toContain("It printed nothing.");
   expect(describeRun("top", null, "")).toContain("stopped waiting");
+});
+
+it("cleans what is selected in a terminal", () => {
+  const invisible = String.fromCodePoint(0x200b);
+  expect(excerptOf(`\r\n  one ${invisible}  \r\n\r\n\ttwo\x1b  \n\n`)).toBe("  one\n\n\ttwo");
+  expect(excerptOf(" \n  \n")).toBe("");
+});
+
+it("keeps both ends of a long selection", () => {
+  const long = excerptOf(`start${"x".repeat(40_000)}end`);
+  expect(long).toMatch(/^start[^]*\[7240 characters left out\][^]*end$/);
+});
+
+it("asks about a selection", () => {
+  const origin = originOf({ type: "containerLogs", container: "1a2b" }, "web");
+  const excerpt = { text: "panic", origin };
+  const about = "This comes from the logs of web:\n<output>\npanic\n</output>";
+  expect(askAbout(excerpt, "Is it bad?", "French")).toBe(`Is it bad?\n\n${about}`);
+  expect(askAbout(excerpt, "", "French")).toMatch(/^Explain this. Answer in French/);
 });
 
 it("tells what happened to the last suggestion", () => {

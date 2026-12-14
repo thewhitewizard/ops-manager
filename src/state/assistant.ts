@@ -6,7 +6,8 @@ import {
   stopAssistant,
   toCommandError,
 } from "../ipc";
-import { describeRun, readReply, withContext } from "../model/assistant";
+import { askAbout, describeRun, readReply, withContext, type Excerpt } from "../model/assistant";
+import { preferences } from "./preferences";
 
 /** A command Claude suggested, from the suggestion to what came of it. */
 export interface Suggestion {
@@ -21,7 +22,7 @@ export interface Suggestion {
 }
 
 export type Entry =
-  | { type: "question"; text: string }
+  | { type: "question"; text: string; excerpt: string }
   | { type: "reply"; text: string; suggestion: Suggestion | null }
   | { type: "failure"; text: string };
 
@@ -29,6 +30,8 @@ export interface Conversation {
   entries: Entry[];
   /** What the user is writing. */
   draft: string;
+  /** What goes with the next question. The user may edit it before sending it. */
+  excerpt: Excerpt | null;
   activity: "none" | "replying" | "running";
 }
 
@@ -36,7 +39,7 @@ const conversations = reactive(new Map<string, Conversation>());
 
 export function conversationOf(alias: string): Conversation {
   if (!conversations.has(alias)) {
-    conversations.set(alias, { entries: [], draft: "", activity: "none" });
+    conversations.set(alias, { entries: [], draft: "", excerpt: null, activity: "none" });
   }
   return conversations.get(alias)!;
 }
@@ -47,18 +50,36 @@ export function newConversation(alias: string) {
   void forgetAssistant(alias);
 }
 
-/** Sends what the user wrote. */
+/** Gets a question about part of a terminal ready. Nothing is sent yet. */
+export function attachExcerpt(alias: string, excerpt: Excerpt) {
+  conversationOf(alias).excerpt = excerpt;
+  preferences.assistantVisible = true;
+}
+
+/** Whether there is something to send. */
+export function isReady({ draft, excerpt }: Conversation): boolean {
+  return Boolean(draft.trim() || excerpt?.text.trim());
+}
+
+/** Sends what the user wrote, with the excerpt they left. */
 export async function sendDraft(alias: string) {
   const conversation = conversationOf(alias);
   const text = conversation.draft.trim();
-  if (!text || conversation.activity !== "none") return;
+  if (!isReady(conversation) || conversation.activity !== "none") return;
+  const excerpt = conversation.excerpt?.text.trim() ? conversation.excerpt : null;
   const pending = pendingSuggestion(conversation);
   const context = pending && (pending.state === "ran" ? "unsent" : "ignored");
   if (pending) pending.state = "dropped";
   const fresh = conversation.entries.length === 0;
-  conversation.entries.push({ type: "question", text });
+  conversation.entries.push({
+    type: "question",
+    text: text || "Explain this",
+    excerpt: excerpt?.text ?? "",
+  });
   conversation.draft = "";
-  await ask(alias, conversation, withContext(text, context), fresh);
+  conversation.excerpt = null;
+  const message = excerpt ? askAbout(excerpt, text, userLanguage()) : text;
+  await ask(alias, conversation, withContext(message, context), fresh);
 }
 
 /** Runs a suggestion the user agrees with. Claude is told nothing yet. */
@@ -95,6 +116,10 @@ export function pendingSuggestion({ entries }: Conversation): Suggestion | null 
   const last = entries.findLast((entry) => entry.type === "reply");
   const suggestion = last?.type === "reply" ? last.suggestion : null;
   return suggestion && ["suggested", "ran"].includes(suggestion.state) ? suggestion : null;
+}
+
+function userLanguage(): string {
+  return new Intl.DisplayNames(["en"], { type: "language" }).of(navigator.language) ?? "English";
 }
 
 async function ask(alias: string, conversation: Conversation, message: string, fresh: boolean) {

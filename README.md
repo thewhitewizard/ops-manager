@@ -39,6 +39,10 @@ to macOS and Linux, but neither has been tried yet.
 Press `Ctrl+Shift+I` and describe a problem: "why does this container keep restarting?". Claude
 suggests one command at a time. You can edit it, run it, or just answer something else.
 
+Select an error in a terminal and press **Ask Claude**, or `Ctrl+Shift+L`, to have it explained. The
+text goes to the assistant, where you can edit it and add a question. It is sent when you press
+**Send**.
+
 - Nothing runs until you press **Run**, whatever the command.
 - The output is shown to you first. Remove what is private, then press **Send output**.
 - It uses [Claude Code](https://claude.com/claude-code) on your computer, with its account and
@@ -46,8 +50,8 @@ suggests one command at a time. You can edit it, run it, or just answer somethin
 - Claude Code is started without any tool: it cannot touch your files or your hosts.
 - A conversation is about one host. It is not saved, and ends with the window.
 
-Your messages, the name of the host in your SSH configuration and the outputs you send go to
-Anthropic.
+Your messages, the name of the host in your SSH configuration, the selections and the outputs you send
+go to Anthropic, with the name of the container or tmux window a selection comes from.
 
 ### Tunnels
 
@@ -113,6 +117,7 @@ than you asked to keep.
 | `Ctrl+Shift+F`              | Find in the terminal          |
 | `Ctrl+Shift+B` / `J`        | Toggle hosts / side panel     |
 | `Ctrl+Shift+I`              | Toggle the assistant          |
+| `Ctrl+Shift+L`              | Ask about the selection       |
 | `Ctrl++`, `Ctrl+-`          | Text size (`Ctrl+0` to reset) |
 | `Ctrl+C`, `Ctrl+V`          | Copy the selection, paste     |
 

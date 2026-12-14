@@ -5,6 +5,7 @@ import { describeTransfer, shareOf, summarize } from "./transfers";
 const copy = (more: Partial<Transfer> = {}): Transfer => ({
   id: 1,
   alias: "web",
+  direction: "download",
   name: "a.log",
   done: 50,
   total: 200,

@@ -21,6 +21,11 @@ export function baseName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1) || "/";
 }
 
+/** The name of a file of this computer, whatever its system. */
+export function localName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
 export function parentOf(path: string): string {
   return path.slice(0, path.lastIndexOf("/")) || "/";
 }

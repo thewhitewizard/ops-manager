@@ -1,6 +1,6 @@
 //! Commands the interface can call. Each one is a thin wrapper over the core.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use ops_core::{
     Error, Program, ShellId, Workspace,
@@ -18,7 +18,7 @@ use ops_core::{
     shell::{Exit, Screen, Size},
     ssh_config::HostSummary,
     tmux::{NewWindow, Window, WindowRef},
-    transfer::{Destination, Transfer, TransferId, Transfers},
+    transfer::{Destination, Preview, Transfer, TransferId, Transfers},
     tunnel::{Target, Tunnel, TunnelId, Tunnels},
 };
 use serde::{Deserialize, Serialize, Serializer};
@@ -348,6 +348,41 @@ pub async fn download(
 ) -> Result<TransferId> {
     let destination = destination.unwrap_or_else(|| Destination::Folder(downloads.0.clone()));
     Ok(transfers.download(&alias, &path, destination).await?)
+}
+
+/// Asks which files, or which folders, to send.
+#[tauri::command]
+pub async fn choose_sources(window: WebviewWindow, folders: bool) -> Vec<PathBuf> {
+    let dialog = window.dialog().file().set_parent(&window);
+    let chosen = if folders {
+        dialog.blocking_pick_folders()
+    } else {
+        dialog.blocking_pick_files()
+    };
+    let paths = chosen.unwrap_or_default().into_iter();
+    paths.filter_map(|path| path.into_path().ok()).collect()
+}
+
+#[tauri::command]
+pub async fn preview_upload(
+    transfers: State<'_, Transfers>,
+    alias: String,
+    sources: Vec<PathBuf>,
+    folder: String,
+) -> Result<Preview> {
+    Ok(transfers.preview(&alias, &sources, &folder).await?)
+}
+
+/// `approved` lists the files of the host the user agreed to replace.
+#[tauri::command]
+pub async fn upload(
+    transfers: State<'_, Transfers>,
+    alias: String,
+    sources: Vec<PathBuf>,
+    folder: String,
+    approved: Vec<String>,
+) -> Result<TransferId> {
+    Ok(transfers.upload(&alias, sources, &folder, approved).await?)
 }
 
 #[tauri::command]

@@ -18,8 +18,9 @@ to macOS and Linux, but neither has been tried yet.
 - **Shows containers** grouped by Compose project, with health and published ports. Follow logs or
   open a shell in one click. Start, stop or restart a container or a whole project from the
   right-click menu. It calls `docker`, then `sudo -n docker` if your account needs it.
-- **Browses files**, read-only: the tree goes where your shell goes, and a file opens in a tab or next
+- **Browses files**: the tree goes where your shell goes, and a file opens, read-only, in a tab or next
   to the shell.
+- **Copies files and folders** both ways: download them, or drop them on a folder of the host.
 - **Opens tunnels** to the ports of a host or of its containers, published or not: one click and
   Grafana is in your browser.
 - **Keeps programs running** in tmux sessions: list them, open them in tabs or splits, create and end
@@ -69,6 +70,10 @@ follows. Go elsewhere in the tree and it stays there, until you press the target
   **Download as…**, and never replaces anything there on its own. Copies go on in the background, below
   the tree: one at a time for each host, so your shells stay quick.
 - Of a folder, what cannot be read is left out, as well as links to other folders. You are told how many.
+- Drop files or folders from your desktop on a folder of the tree to send them, or right-click the
+  folder. You are first shown the host, the folder and every file that would be replaced: nothing else
+  ever is. A replaced file keeps its owner and permissions; when your account cannot keep them, it is
+  left alone. Links to folders are not followed.
 - Files are read over SFTP, on the connection already open. You see what your account can read: not what
   needs `sudo`.
 - Of a file over 1 MB, the start or the end is shown.

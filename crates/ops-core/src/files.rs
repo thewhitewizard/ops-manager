@@ -1,4 +1,4 @@
-//! Folders and files of a host, read over SFTP. Nothing here writes.
+//! Folders and files of a host, read over SFTP. Only [`crate::transfer`] writes.
 
 use std::{fmt::Display, io::SeekFrom, sync::Arc, time::Duration};
 
@@ -229,6 +229,13 @@ pub(crate) fn join(folder: &str, name: &str) -> String {
 pub(crate) fn name(path: &str) -> &str {
     let path = path.trim_end_matches('/');
     path.rsplit('/').next().unwrap_or(path)
+}
+
+pub(crate) fn parent(path: &str) -> &str {
+    match path.trim_end_matches('/').rsplit_once('/') {
+        Some((parent, _)) if !parent.is_empty() => parent,
+        _ => "/",
+    }
 }
 
 pub(crate) fn kind(attributes: &FileAttributes) -> Kind {

@@ -6,6 +6,7 @@ import {
   countLines,
   findAll,
   joinPath,
+  localName,
   parentOf,
   rowsOf,
   sizeOf,
@@ -30,6 +31,7 @@ it("handles paths up to the root", () => {
   expect(joinPath("/opt", "app")).toBe("/opt/app");
   expect([parentOf("/opt/app"), parentOf("/opt"), parentOf("/")]).toEqual(["/opt", "/", "/"]);
   expect([baseName("/opt/app"), baseName("/")]).toEqual(["app", "/"]);
+  expect(["C:\\my files\\a.txt", "/home/me/site/"].map(localName)).toEqual(["a.txt", "site"]);
   expect(ancestorsOf("/").map(({ path }) => path)).toEqual(["/"]);
   expect(ancestorsOf("/opt/my app").map(({ path }) => path)).toEqual(["/", "/opt", "/opt/my app"]);
 });

@@ -32,6 +32,7 @@ export type Dialog =
       containers: Container[];
       confirm: () => void;
     }
+  | { type: "sendFiles"; alias: string; folder: string; sources: string[] }
   | { type: "closeWindow"; alias: string; window: TmuxWindow };
 
 /** Transient interface state: what is open on top of the workspace. */

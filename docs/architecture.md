@@ -69,6 +69,13 @@ connection of its host.
   wait behind it.
 - A download is written next to its place under the name `*.part`, then renamed. It is deleted when it
   fails or is stopped.
+- What an upload would replace is listed before it starts, and again when it does: a file that appeared
+  in between stops it. A new file is renamed with the plain SFTP request, which OpenSSH refuses when the
+  name is taken, and an approved replacement with `posix-rename@openssh.com`, which swaps the file in
+  one step.
+- An upload is written on the host as `.ops-manager-*.part`, in the folder of the file. It is deleted
+  when the upload fails or is stopped, also by closing the app. Only a lost connection leaves it.
+- A replacement is private until it has the owner and permissions of the former file.
 - File names come from the host, and `..\run.bat` is a valid one on Linux: they are cleaned before they
   are used on this computer.
 - The interface asks for the list of copies every 400 ms while one runs.

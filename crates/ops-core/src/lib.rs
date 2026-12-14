@@ -29,6 +29,7 @@ mod store;
 pub mod tmux;
 pub mod transfer;
 pub mod tunnel;
+mod upload;
 mod whereabouts;
 mod workspace;
 

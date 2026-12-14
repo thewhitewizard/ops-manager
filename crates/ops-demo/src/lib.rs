@@ -5,7 +5,7 @@
 
 mod disk;
 mod docker;
-mod files;
+pub mod files;
 mod pty;
 mod server;
 mod tmux;

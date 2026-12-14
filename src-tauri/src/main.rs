@@ -82,6 +82,9 @@ fn main() {
             commands::locate_shell,
             commands::choose_destination,
             commands::download,
+            commands::choose_sources,
+            commands::preview_upload,
+            commands::upload,
             commands::list_transfers,
             commands::remove_transfer,
             commands::reveal_transfer,
@@ -111,6 +114,7 @@ fn main() {
                 event: WindowEvent::Destroyed,
                 ..
             } => lifecycle::window_closed(app),
+            RunEvent::Exit => lifecycle::end_transfers(app),
             // Without a code, the last window was closed: nobody asked to quit.
             RunEvent::ExitRequested {
                 code: None, api, ..

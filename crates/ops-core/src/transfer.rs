@@ -12,22 +12,27 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicU32, AtomicU64, Ordering},
     },
+    time::Duration,
 };
 
 use russh_sftp::client::{Config, SftpSession, error::Error as SftpError};
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio_util::sync::CancellationToken;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    time::timeout,
+};
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
     Error, Result,
     files::{self, Kind},
+    upload::{self, Unfinished},
     workspace::{Link, Workspace, lock},
 };
 
 pub type TransferId = u32;
 
-const BUFFER_BYTES: usize = 256 * 1024;
+pub(crate) const BUFFER_BYTES: usize = 256 * 1024;
 /// Enough for a fast network. More would delay the shells on a slow one, as
 /// what is on its way goes before their output.
 const CONFIG: Config = Config {
@@ -37,6 +42,8 @@ const CONFIG: Config = Config {
     max_write_packet_len: 32 * 1024,
     request_timeout_secs: 60,
 };
+/// Long enough to delete a file on a host that answers.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 /// Added to the name of what is not complete yet.
 const PARTIAL: &str = "part";
 
@@ -50,12 +57,31 @@ pub enum Destination {
     File(PathBuf),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Direction {
+    Download,
+    Upload,
+}
+
+/// What sending files would do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Preview {
+    pub files: usize,
+    pub bytes: u64,
+    /// How many files and folders cannot be sent.
+    pub skipped: u32,
+    /// Files of the host, by path.
+    pub replaced: Vec<String>,
+}
+
 /// A copy, as shown to the user.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Transfer {
     pub id: TransferId,
     pub alias: String,
+    pub direction: Direction,
     pub name: String,
     /// In bytes. `total` is only an estimate when files change meanwhile.
     pub done: u64,
@@ -82,10 +108,12 @@ pub struct Transfers {
     workspace: Arc<Workspace>,
     jobs: Mutex<BTreeMap<TransferId, Job>>,
     next: AtomicU32,
+    tasks: TaskTracker,
 }
 
 struct Job {
     alias: String,
+    direction: Direction,
     name: String,
     progress: Arc<Progress>,
     cancel: CancellationToken,
@@ -106,7 +134,7 @@ impl Drop for Job {
     }
 }
 
-struct Progress {
+pub(crate) struct Progress {
     done: AtomicU64,
     total: AtomicU64,
     skipped: AtomicU32,
@@ -128,11 +156,11 @@ impl Default for Progress {
 }
 
 impl Progress {
-    fn skip(&self) {
+    pub fn skip(&self) {
         self.skipped.fetch_add(1, Ordering::Relaxed);
     }
 
-    fn advance(&self, bytes: usize) {
+    pub fn advance(&self, bytes: usize) {
         self.done.fetch_add(bytes as u64, Ordering::Relaxed);
     }
 }
@@ -143,6 +171,7 @@ impl Transfers {
             workspace,
             jobs: Mutex::default(),
             next: AtomicU32::new(1),
+            tasks: TaskTracker::new(),
         }
     }
 
@@ -151,6 +180,7 @@ impl Transfers {
         let describe = |(id, job): (&TransferId, &Job)| Transfer {
             id: *id,
             alias: job.alias.clone(),
+            direction: job.direction,
             name: job.final_name(),
             done: job.progress.done.load(Ordering::Relaxed),
             total: job.progress.total.load(Ordering::Relaxed),
@@ -168,11 +198,12 @@ impl Transfers {
         let path = path.to_owned();
         let job = Job {
             alias: alias.to_owned(),
+            direction: Direction::Download,
             name: files::name(&path).to_owned(),
             progress: progress.clone(),
             cancel: cancel.clone(),
         };
-        tokio::spawn(async move {
+        self.tasks.spawn(async move {
             let _turn = tokio::select! {
                 turn = link.transferring.lock() => turn,
                 () = cancel.cancelled() => return,
@@ -184,6 +215,74 @@ impl Transfers {
             };
             let copied = copied.map(|place| *lock(&progress.result) = Some(place));
             progress.settle(copied, &link);
+        });
+        Ok(self.keep(job))
+    }
+
+    /// Looks at what sending files to a folder of a connected host would do.
+    pub async fn preview(&self, alias: &str, sources: &[PathBuf], folder: &str) -> Result<Preview> {
+        let link = self.workspace.connected(alias).await?;
+        let session = files::start(&link.connection, CONFIG).await?;
+        let plan = upload::plan(&session, sources, folder).await?;
+        Ok(Preview {
+            files: plan.files,
+            bytes: plan.bytes,
+            skipped: plan.skipped,
+            replaced: plan.replaced,
+        })
+    }
+
+    /// Starts sending files and folders. Fails if it would replace anything
+    /// that is not in `approved`.
+    pub async fn upload(
+        &self,
+        alias: &str,
+        sources: Vec<PathBuf>,
+        folder: &str,
+        approved: Vec<String>,
+    ) -> Result<TransferId> {
+        let link = self.workspace.connected(alias).await?;
+        let progress = Arc::new(Progress::default());
+        let cancel = CancellationToken::new();
+        let name = match &*sources {
+            [source] => source.file_name().unwrap_or_default().to_string_lossy(),
+            sources => format!("{} items", sources.len()).into(),
+        };
+        let job = Job {
+            alias: alias.to_owned(),
+            direction: Direction::Upload,
+            name: name.into_owned(),
+            progress: progress.clone(),
+            cancel: cancel.clone(),
+        };
+        let folder = folder.to_owned();
+        self.tasks.spawn(async move {
+            let _turn = tokio::select! {
+                turn = link.transferring.lock() => turn,
+                () = cancel.cancelled() => return,
+            };
+            *lock(&progress.state) = State::Running;
+            let session = tokio::select! {
+                started = files::start(&link.connection, CONFIG) => started,
+                () = cancel.cancelled() => return,
+            };
+            let session = match session {
+                Ok(session) => session,
+                Err(error) => return progress.settle(Err(error), &link),
+            };
+            let unfinished = Unfinished::default();
+            let send = async {
+                let plan = upload::plan(&session, &sources, &folder).await?;
+                progress.total.store(plan.bytes, Ordering::Relaxed);
+                progress.skipped.store(plan.skipped, Ordering::Relaxed);
+                plan.run(&session, &approved, &progress, &unfinished).await
+            };
+            let sent = tokio::select! {
+                sent = send => sent,
+                () = cancel.cancelled() => Err(Error::Cancelled),
+            };
+            unfinished.delete(&session).await;
+            progress.settle(sent, &link);
         });
         Ok(self.keep(job))
     }
@@ -206,9 +305,13 @@ impl Transfers {
         drop(removed);
     }
 
-    pub fn remove_all(&self) {
+    /// Stops every copy, and waits until what is incomplete is deleted.
+    pub async fn close(&self) {
         let removed = std::mem::take(&mut *lock(&self.jobs));
         drop(removed);
+        self.tasks.close();
+        let _ = timeout(CLOSE_TIMEOUT, self.tasks.wait()).await;
+        self.tasks.reopen();
     }
 }
 
@@ -462,7 +565,7 @@ fn local_name(name: &str) -> String {
     safe
 }
 
-fn unreadable(error: &SftpError, path: &str) -> Error {
+pub(crate) fn unreadable(error: &SftpError, path: &str) -> Error {
     Error::File(match error {
         SftpError::Status(status) => {
             files::explain(status.status_code, &status.error_message, path)

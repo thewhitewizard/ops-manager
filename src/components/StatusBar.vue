@@ -102,7 +102,8 @@ const transfers = computed(() => {
   const { transfers } = transferList;
   const failed =
     !transfers.some(isActive) && transfers.some(({ state }) => state.type === "failed");
-  return { text: summarize(transfers), failed };
+  const shown = transfers.find(isActive) ?? transfers.at(-1);
+  return { text: summarize(transfers), failed, icon: shown?.direction ?? "download" } as const;
 });
 
 const tunnels = computed(() => places.value.flatMap(({ tunnel }) => tunnel ?? []));
@@ -157,7 +158,7 @@ function showTunnels(event: MouseEvent) {
       @mousedown.prevent
       @click="showPanel('files')"
     >
-      <Icon name="download" />
+      <Icon :name="transfers.icon" />
       <span class="truncate">{{ transfers.text }}</span>
     </button>
     <button

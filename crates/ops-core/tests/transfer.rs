@@ -129,6 +129,127 @@ async fn leaves_nothing_behind() {
     // The next one takes its turn.
     assert_eq!(finish(&transfers, next).await.state, State::Finished);
     assert_eq!(names(&folder), ["compose.yaml"]);
-    transfers.remove_all();
+    transfers.close().await;
     assert!(transfers.list().is_empty());
+}
+
+/// A folder of the host that only one test uses, here and there.
+fn inbox(test: &str) -> (std::path::PathBuf, String) {
+    let folder = ops_demo::files::inbox().join(test);
+    fs::create_dir_all(&folder).unwrap();
+    (folder, format!("{}/{test}", ops_demo::files::INBOX))
+}
+
+#[tokio::test]
+async fn sends_files_and_folders() {
+    let bench = Bench::new(trusting()).await;
+    let (_shell, _events) = bench.open("web").await.unwrap();
+    let transfers = Transfers::new(bench.workspace.clone());
+    let (there, folder) = inbox("send");
+    let site = bench.path("site");
+    fs::create_dir_all(site.join("css/empty")).unwrap();
+    let page = "é".repeat(700_000);
+    fs::write(site.join("index.html"), &page).unwrap();
+    fs::write(site.join("css/a b.css"), "").unwrap();
+    let notes = bench.path("notes.txt");
+    fs::write(&notes, "hello").unwrap();
+    let sources = vec![site, notes];
+
+    let preview = transfers.preview("web", &sources, &folder).await.unwrap();
+    assert_eq!((preview.files, preview.bytes), (3, 1_400_005));
+    assert!(preview.replaced.is_empty() && names(&there).is_empty());
+
+    let id = transfers.upload("web", sources, &folder, vec![]).await;
+    let done = finish(&transfers, id.unwrap()).await;
+    assert_eq!((done.state, &*done.name), (State::Finished, "2 items"));
+    assert_eq!((done.done, done.total), (1_400_005, 1_400_005));
+    assert_eq!(names(&there), ["notes.txt", "site"]);
+    assert_eq!(names(&there.join("site/css")), ["a b.css", "empty"]);
+    let sent = fs::read_to_string(there.join("site/index.html")).unwrap();
+    assert!(sent == page);
+}
+
+#[tokio::test]
+async fn replaces_only_what_was_approved() {
+    let bench = Bench::new(trusting()).await;
+    let (_shell, _events) = bench.open("web").await.unwrap();
+    let transfers = Transfers::new(bench.workspace.clone());
+    let (there, folder) = inbox("replace");
+    let script = there.join("site/run.sh");
+    fs::create_dir_all(there.join("site")).unwrap();
+    fs::write(&script, "old").unwrap();
+    fs::write(there.join("site/kept.txt"), "kept").unwrap();
+    ops_demo::files::set_mode(&script, 0o750);
+    let site = bench.path("site");
+    fs::create_dir_all(&site).unwrap();
+    fs::write(site.join("run.sh"), "new").unwrap();
+    fs::write(site.join("more.txt"), "more").unwrap();
+    let send = async |approved| {
+        let sources = vec![site.clone()];
+        let id = transfers.upload("web", sources, &folder, approved).await;
+        finish(&transfers, id.unwrap()).await.state
+    };
+
+    let State::Failed { message } = send(vec![]).await else {
+        panic!("replaced without asking");
+    };
+    assert!(message.contains("site/run.sh” is there now"), "{message}");
+    assert_eq!(names(&there.join("site")), ["kept.txt", "run.sh"]);
+    assert_eq!(fs::read_to_string(&script).unwrap(), "old");
+
+    let sources = [site.clone()];
+    let preview = transfers.preview("web", &sources, &folder).await.unwrap();
+    assert_eq!(preview.replaced, [format!("{folder}/site/run.sh")]);
+    assert_eq!(send(preview.replaced).await, State::Finished);
+    assert_eq!(
+        names(&there.join("site")),
+        ["kept.txt", "more.txt", "run.sh"]
+    );
+    assert_eq!(fs::read_to_string(&script).unwrap(), "new");
+    assert_eq!(ops_demo::files::mode(&script) & 0o7777, 0o750);
+}
+
+#[tokio::test]
+async fn refuses_what_would_do_harm() {
+    let bench = Bench::new(trusting()).await;
+    let (_shell, _events) = bench.open("web").await.unwrap();
+    let transfers = Transfers::new(bench.workspace.clone());
+    let (there, folder) = inbox("refuse");
+    let owned = there.join(ops_demo::files::ROOT_FILE);
+    fs::write(&owned, "old").unwrap();
+    fs::create_dir_all(there.join("notes.txt")).unwrap();
+    let file = |name: &str| {
+        let path = bench.path(name);
+        fs::write(&path, "new").unwrap();
+        vec![path]
+    };
+
+    // Replacing it would give it to the account.
+    let sources = file(ops_demo::files::ROOT_FILE);
+    let preview = transfers.preview("web", &sources, &folder).await.unwrap();
+    let id = transfers.upload("web", sources, &folder, preview.replaced);
+    match finish(&transfers, id.await.unwrap()).await.state {
+        State::Failed { message } => assert!(message.contains("another user"), "{message}"),
+        state => panic!("{state:?}"),
+    }
+    assert_eq!(fs::read_to_string(&owned).unwrap(), "old");
+
+    let clash = transfers.preview("web", &file("notes.txt"), &folder).await;
+    assert!(clash.unwrap_err().to_string().contains("not a file"));
+    let denied = format!("{PROJECT}/private");
+    let denied = transfers.preview("web", &file("a"), &denied).await;
+    assert!(denied.unwrap_err().to_string().contains("cannot read"));
+
+    // Nothing is left of a copy that is stopped.
+    let big = bench.path("big");
+    let content = fs::File::create(&big).unwrap();
+    content.set_len(2_000_000_000).unwrap();
+    let id = transfers.upload("web", vec![big], &folder, vec![]).await;
+    while transfers.list().last().unwrap().done == 0 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(names(&there).iter().any(|name| name.ends_with(".part")));
+    transfers.remove(id.unwrap());
+    transfers.close().await;
+    assert_eq!(names(&there), ["notes.txt", "root.conf"]);
 }

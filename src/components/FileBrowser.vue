@@ -2,10 +2,10 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { renderScript } from "../ipc";
-import { ancestorsOf, parentOf, rowsOf, sizeOf, type Row } from "../model/files";
+import { ancestorsOf, baseName, parentOf, rowsOf, sizeOf, type Row } from "../model/files";
 import { browserOf, followShell, refreshTree, toggleFolder, visitFolder } from "../state/files";
 import { openMenu, type MenuItem } from "../state/interface";
-import { download, downloadTo } from "../state/transfers";
+import { chooseUpload, confirmUpload, download, downloadTo } from "../state/transfers";
 import {
   activePane,
   openFile,
@@ -15,6 +15,7 @@ import {
 } from "../state/workspace";
 import Icon from "./Icon.vue";
 import IconButton from "./IconButton.vue";
+import { useDropping } from "./dropping";
 import { usePolling } from "./polling";
 
 const FOLLOW_MS = 5000;
@@ -108,9 +109,43 @@ function showMenu(event: MouseEvent, row: EntryRow) {
       },
     );
   }
+  if (entry.kind === "folder") items.push(...sendingItems(path));
   openMenu(event, items);
 }
 
+function sendingItems(folder: string): MenuItem[] {
+  return [
+    {
+      label: "Send files here…",
+      separated: true,
+      action: () => void chooseUpload(props.alias, folder, false),
+    },
+    { label: "Send folders here…", action: () => void chooseUpload(props.alias, folder, true) },
+  ];
+}
+
+function showSending(event: MouseEvent) {
+  openMenu(
+    event,
+    sendingItems(browser.value.root).map((item) => ({ ...item, separated: false })),
+  );
+}
+
+/** Files are dropped on a folder, on what it holds, or around the tree. */
+const dropTarget = useDropping(
+  (element) => {
+    if (!connected.value || !root.value?.contains(element)) return undefined;
+    return element.closest<HTMLElement>("[data-folder]")?.dataset.folder || browser.value.root;
+  },
+  (folder, paths) => confirmUpload(props.alias, folder, paths),
+);
+
+function folderOf(row: Row): string {
+  if (row.type === "note") return row.path;
+  return row.entry.kind === "folder" ? row.path : parentOf(row.path);
+}
+
+const root = ref<HTMLElement>();
 const tree = ref<HTMLElement>();
 
 function move(event: KeyboardEvent) {
@@ -126,9 +161,11 @@ function fold(row: EntryRow, expand: boolean) {
 </script>
 
 <template>
-  <div class="files">
+  <div ref="root" class="files" :class="{ receiving: dropTarget }">
     <div class="toolbar">
-      <span class="truncate">{{ hint }}</span>
+      <span class="truncate">
+        {{ dropTarget ? `Send to ${baseName(dropTarget)}` : hint }}
+      </span>
       <span class="buttons">
         <IconButton
           class="follow"
@@ -144,6 +181,13 @@ function fold(row: EntryRow, expand: boolean) {
           small
           :disabled="!browser.root || browser.root === '/'"
           @click="visitFolder(alias, parentOf(browser.root))"
+        />
+        <IconButton
+          icon="upload"
+          label="Send files to this folder"
+          small
+          :disabled="!connected || !browser.root"
+          @click="showSending"
         />
         <IconButton icon="refresh" label="Refresh" small :disabled="!connected" @click="refresh" />
       </span>
@@ -168,7 +212,13 @@ function fold(row: EntryRow, expand: boolean) {
       @keydown.up.prevent="move"
       @keydown.down.prevent="move"
     >
-      <li v-for="row in rows" :key="`${row.type} ${row.path}`" :style="{ '--depth': row.depth }">
+      <li
+        v-for="row in rows"
+        :key="`${row.type} ${row.path}`"
+        :style="{ '--depth': row.depth }"
+        :data-folder="folderOf(row)"
+        :class="{ target: dropTarget === folderOf(row) }"
+      >
         <p v-if="row.type === 'note'" class="remark" :class="{ bad: row.bad }">{{ row.text }}</p>
         <button
           v-else
@@ -199,7 +249,18 @@ function fold(row: EntryRow, expand: boolean) {
 
 <style scoped>
 .files {
-  display: contents;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.receiving {
+  background: rgb(130 170 216 / 7%);
+}
+
+.target {
+  background: rgb(130 170 216 / 16%);
 }
 
 .buttons {

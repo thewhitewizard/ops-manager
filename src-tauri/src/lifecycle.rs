@@ -84,9 +84,14 @@ pub fn stays_open(app: &AppHandle) -> bool {
 pub fn window_closed(app: &AppHandle) {
     app.state::<Arc<Workspace>>().close_shells();
     app.state::<Tunnels>().close_all();
-    app.state::<Transfers>().remove_all();
+    end_transfers(app);
     app.state::<Questions>().cancel_all();
     app.state::<Assistant>().forget_all();
+}
+
+/// Stops copies without leaving half of a file anywhere.
+pub fn end_transfers(app: &AppHandle) {
+    tauri::async_runtime::block_on(app.state::<Transfers>().close());
 }
 
 /// Tells the interface and the user about routines.

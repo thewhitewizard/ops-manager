@@ -32,6 +32,7 @@ const SHAPES = {
   star: STAR,
   starred: STAR,
   tunnel: "M1.5 13h13M2.5 13V8a5.5 5.5 0 0 1 11 0v5M5.75 13V8.5a2.25 2.25 0 0 1 4.5 0V13",
+  upload: "M8 10V2.5M4.8 5.5L8 2.3l3.2 3.2M3 13.5h10",
   up: "M4 9.5l4-4 4 4",
 } as const;
 

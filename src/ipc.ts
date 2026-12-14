@@ -396,6 +396,7 @@ export interface Destination {
 export interface Transfer {
   id: number;
   alias: string;
+  direction: "download" | "upload";
   name: string;
   /** In bytes. */
   done: number;
@@ -417,6 +418,39 @@ export function downloadFile(
   destination: Destination | null,
 ): Promise<number> {
   return invoke("download", { alias, path, destination });
+}
+
+/** What sending files would do. */
+export interface UploadPreview {
+  files: number;
+  bytes: number;
+  /** How many files and folders cannot be sent. */
+  skipped: number;
+  /** Files of the host, by path. */
+  replaced: string[];
+}
+
+/** Asks which files or folders of this computer to send. */
+export function chooseSources(folders: boolean): Promise<string[]> {
+  return invoke("choose_sources", { folders });
+}
+
+export function previewUpload(
+  alias: string,
+  sources: string[],
+  folder: string,
+): Promise<UploadPreview> {
+  return invoke("preview_upload", { alias, sources, folder });
+}
+
+/** Starts sending files. Replaces nothing that is not in `approved`. */
+export function uploadFiles(
+  alias: string,
+  sources: string[],
+  folder: string,
+  approved: string[],
+): Promise<number> {
+  return invoke("upload", { alias, sources, folder, approved });
 }
 
 export function listTransfers(): Promise<Transfer[]> {

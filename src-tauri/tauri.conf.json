@@ -20,7 +20,7 @@
         "decorations": false,
         "center": true,
         "backgroundColor": "#1b1b1b",
-        "dragDropEnabled": false
+        "dragDropEnabled": true
       }
     ],
     "security": {

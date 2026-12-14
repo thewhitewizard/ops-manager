@@ -1,18 +1,22 @@
-//! A small project to browse over SFTP.
+//! A small project to browse over SFTP, and an empty folder to send files to.
 //!
 //! The files are real, in the temporary directory, for the local shells of the
 //! demo to see them too. Links and permissions are made up: Windows has neither.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs, io,
-    path::PathBuf,
-    sync::{OnceLock, atomic::AtomicU32, atomic::Ordering},
+    path::{Path, PathBuf},
+    sync::{
+        Mutex, MutexGuard, OnceLock, PoisonError,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 
 use russh_sftp::{
+    de, extensions,
     protocol::{
-        Attrs, Data, File, FileAttributes, FileMode, Handle, Name, OpenFlags, SftpHandle,
+        Attrs, Data, File, FileAttributes, FileMode, Handle, Name, OpenFlags, Packet, SftpHandle,
         SftpString, Status, StatusCode, Version,
     },
     server::Handler,
@@ -20,6 +24,11 @@ use russh_sftp::{
 
 /// Where the project seems to be on the demo hosts.
 pub const PROJECT: &str = "/srv/bookshop";
+/// An empty folder, for this process only.
+pub const INBOX: &str = "/srv/inbox";
+/// A file of this name belongs to the administrator.
+pub const ROOT_FILE: &str = "root.conf";
+const USER: u32 = 1000;
 const LINK: (&str, &str) = ("current", "api");
 const SECRET: &str = "private";
 
@@ -36,7 +45,38 @@ pub fn project() -> PathBuf {
     FOLDER.get_or_init(create).clone()
 }
 
-fn write_project(folder: &std::path::Path) -> io::Result<()> {
+/// Where the inbox is on this computer.
+pub fn inbox() -> PathBuf {
+    static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+    let create = || {
+        let folder = std::env::temp_dir().join(format!("ops-demo-inbox-{}", std::process::id()));
+        // Left by a former process of the same number.
+        let _ = fs::remove_dir_all(&folder);
+        if let Err(error) = fs::create_dir_all(&folder) {
+            eprintln!("demo files: {error}");
+        }
+        folder
+    };
+    FOLDER.get_or_init(create).clone()
+}
+
+/// The permissions given to files, which Windows cannot store.
+static MODES: Mutex<BTreeMap<PathBuf, u32>> = Mutex::new(BTreeMap::new());
+
+fn modes() -> MutexGuard<'static, BTreeMap<PathBuf, u32>> {
+    MODES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The permissions of a file of this computer, as clients see them.
+pub fn mode(file: &Path) -> u32 {
+    modes().get(file).copied().unwrap_or(0o644)
+}
+
+pub fn set_mode(file: &Path, mode: u32) {
+    modes().insert(file.to_owned(), mode);
+}
+
+fn write_project(folder: &Path) -> io::Result<()> {
     let log: String = (1..=40_000)
         .map(|count| {
             format!(
@@ -161,11 +201,26 @@ fn attributes(path: &str) -> Result<FileAttributes, StatusCode> {
     if path == "/" || path == "/srv" {
         return Ok(FileAttributes::dummy());
     }
-    let metadata = fs::metadata(local(path)?).map_err(|_| StatusCode::NoSuchFile)?;
-    Ok((&metadata).into())
+    let file = local(path)?;
+    let metadata = fs::metadata(&file).map_err(|_| StatusCode::NoSuchFile)?;
+    let mut attributes: FileAttributes = (&metadata).into();
+    let owner = if path.ends_with(&format!("/{ROOT_FILE}")) {
+        0
+    } else {
+        USER
+    };
+    (attributes.uid, attributes.gid) = (Some(owner), Some(owner));
+    if metadata.is_file() {
+        attributes.permissions = Some(mode(&file));
+        attributes.set_type(FileMode::REG);
+    }
+    Ok(attributes)
 }
 
 fn local(path: &str) -> Result<PathBuf, StatusCode> {
+    if let Some(rest) = path.strip_prefix(INBOX) {
+        return Ok(inbox().join(rest.trim_start_matches('/')));
+    }
     let rest = path.strip_prefix(PROJECT).ok_or(StatusCode::NoSuchFile)?;
     if rest.split('/').any(|part| part == SECRET) {
         return Err(StatusCode::PermissionDenied);
@@ -176,7 +231,7 @@ fn local(path: &str) -> Result<PathBuf, StatusCode> {
 fn names(path: &str) -> Result<Vec<String>, StatusCode> {
     match path {
         "/" => return Ok(vec!["srv".into()]),
-        "/srv" => return Ok(vec!["bookshop".into()]),
+        "/srv" => return Ok(vec!["bookshop".into(), "inbox".into()]),
         _ => {}
     }
     let entries = fs::read_dir(local(path)?).map_err(|_| StatusCode::NoSuchFile)?;
@@ -187,6 +242,33 @@ fn names(path: &str) -> Result<Vec<String>, StatusCode> {
         names.push(LINK.0.into());
     }
     Ok(names)
+}
+
+fn done(id: u32) -> Status {
+    Status {
+        id,
+        status_code: StatusCode::Ok,
+        error_message: String::new(),
+        language_tag: String::new(),
+    }
+}
+
+/// The file to change. What is outside the project belongs to nobody.
+fn target(path: &SftpString) -> Result<PathBuf, StatusCode> {
+    local(&resolve(&path.to_string(), true)).map_err(|_| StatusCode::PermissionDenied)
+}
+
+fn failed(_error: io::Error) -> StatusCode {
+    StatusCode::Failure
+}
+
+fn rename(old: &Path, new: &Path) -> Result<(), StatusCode> {
+    fs::rename(old, new).map_err(failed)?;
+    let mode = modes().remove(old);
+    if let Some(mode) = mode {
+        set_mode(new, mode);
+    }
+    Ok(())
 }
 
 impl Handler for Files {
@@ -201,7 +283,10 @@ impl Handler for Files {
         _version: u32,
         _extensions: HashMap<String, String>,
     ) -> Result<Version, StatusCode> {
-        Ok(Version::new())
+        let mut version = Version::new();
+        let rename = extensions::POSIX_RENAME.to_owned();
+        version.extensions.insert(rename, "1".into());
+        Ok(version)
     }
 
     async fn realpath(&mut self, id: u32, path: SftpString) -> Result<Name, StatusCode> {
@@ -259,12 +344,16 @@ impl Handler for Files {
         id: u32,
         path: SftpString,
         flags: OpenFlags,
-        _attributes: FileAttributes,
+        attributes: FileAttributes,
     ) -> Result<Handle, StatusCode> {
-        if flags.contains(OpenFlags::WRITE) {
-            return Err(StatusCode::PermissionDenied);
-        }
         let file = local(&resolve(&path.to_string(), true))?;
+        if flags.contains(OpenFlags::WRITE) {
+            let options = fs::OpenOptions::from(flags);
+            options.open(&file).map_err(failed)?;
+            if let Some(mode) = attributes.permissions {
+                set_mode(&file, mode);
+            }
+        }
         let handle = self.handle();
         self.opened.insert(handle.clone(), file);
         Ok(Handle {
@@ -299,11 +388,94 @@ impl Handler for Files {
     async fn close(&mut self, id: u32, handle: SftpHandle) -> Result<Status, StatusCode> {
         self.folders.remove(&text(&handle));
         self.opened.remove(&text(&handle));
-        Ok(Status {
-            id,
-            status_code: StatusCode::Ok,
-            error_message: String::new(),
-            language_tag: String::new(),
-        })
+        Ok(done(id))
+    }
+
+    async fn write(
+        &mut self,
+        id: u32,
+        handle: SftpHandle,
+        offset: u64,
+        data: Vec<u8>,
+    ) -> Result<Status, StatusCode> {
+        use std::io::{Seek, SeekFrom, Write};
+        let file = self.opened.get(&text(&handle)).ok_or(StatusCode::Failure)?;
+        let write = || -> io::Result<()> {
+            let mut file = fs::OpenOptions::new().write(true).open(file)?;
+            file.seek(SeekFrom::Start(offset))?;
+            file.write_all(&data)
+        };
+        write().map_err(failed)?;
+        Ok(done(id))
+    }
+
+    async fn fstat(&mut self, id: u32, handle: SftpHandle) -> Result<Attrs, StatusCode> {
+        let file = self.opened.get(&text(&handle)).ok_or(StatusCode::Failure)?;
+        let mut attrs = FileAttributes::empty();
+        (attrs.uid, attrs.gid) = (Some(USER), Some(USER));
+        attrs.size = fs::metadata(file).ok().map(|known| known.len());
+        Ok(Attrs { id, attrs })
+    }
+
+    async fn fsetstat(
+        &mut self,
+        id: u32,
+        handle: SftpHandle,
+        attributes: FileAttributes,
+    ) -> Result<Status, StatusCode> {
+        let file = self.opened.get(&text(&handle)).ok_or(StatusCode::Failure)?;
+        if attributes.uid.is_some_and(|owner| owner != USER) {
+            return Err(StatusCode::PermissionDenied);
+        }
+        if let Some(mode) = attributes.permissions {
+            set_mode(file, mode);
+        }
+        Ok(done(id))
+    }
+
+    async fn mkdir(
+        &mut self,
+        id: u32,
+        path: SftpString,
+        _attributes: FileAttributes,
+    ) -> Result<Status, StatusCode> {
+        fs::create_dir(target(&path)?).map_err(failed)?;
+        Ok(done(id))
+    }
+
+    async fn remove(&mut self, id: u32, path: SftpString) -> Result<Status, StatusCode> {
+        fs::remove_file(target(&path)?).map_err(failed)?;
+        Ok(done(id))
+    }
+
+    /// Like OpenSSH, refuses to replace a file.
+    async fn rename(
+        &mut self,
+        id: u32,
+        old: SftpString,
+        new: SftpString,
+    ) -> Result<Status, StatusCode> {
+        let (old, new) = (target(&old)?, target(&new)?);
+        if new.exists() {
+            return Err(StatusCode::Failure);
+        }
+        rename(&old, &new)?;
+        Ok(done(id))
+    }
+
+    async fn extended(
+        &mut self,
+        id: u32,
+        request: String,
+        data: Vec<u8>,
+    ) -> Result<Packet, StatusCode> {
+        if request != extensions::POSIX_RENAME {
+            return Err(StatusCode::OpUnsupported);
+        }
+        let mut data = data.into();
+        let paths: extensions::PosixRenameExtension =
+            de::from_bytes(&mut data).map_err(|_| StatusCode::BadMessage)?;
+        rename(&target(&paths.oldpath)?, &target(&paths.newpath)?)?;
+        Ok(Packet::Status(done(id)))
     }
 }

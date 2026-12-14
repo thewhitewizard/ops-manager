@@ -16,6 +16,7 @@ import NewProject from "./components/NewProject.vue";
 import NewTunnel from "./components/NewTunnel.vue";
 import NewWindow from "./components/NewWindow.vue";
 import RoutineResults from "./components/RoutineResults.vue";
+import SendFiles from "./components/SendFiles.vue";
 import SidePanel from "./components/SidePanel.vue";
 import StatusBar from "./components/StatusBar.vue";
 import TopBar from "./components/TopBar.vue";
@@ -78,6 +79,12 @@ import { tabs } from "./state/workspace";
         :name="overlay.dialog.name"
         :containers="overlay.dialog.containers"
         :confirm="overlay.dialog.confirm"
+      />
+      <SendFiles
+        v-else-if="overlay.dialog.type === 'sendFiles'"
+        :alias="overlay.dialog.alias"
+        :folder="overlay.dialog.folder"
+        :sources="overlay.dialog.sources"
       />
       <CloseWindow
         v-else-if="overlay.dialog.type === 'closeWindow'"

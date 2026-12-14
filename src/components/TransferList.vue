@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { revealTransfer } from "../ipc";
 import { describeTransfer, isActive, shareOf } from "../model/transfers";
 import { dismiss, dismissOver, transferList } from "../state/transfers";
+import Icon from "./Icon.vue";
 import IconButton from "./IconButton.vue";
 
 const over = computed(() => transferList.transfers.some((transfer) => !isActive(transfer)));
@@ -18,12 +19,13 @@ const over = computed(() => transferList.transfers.some((transfer) => !isActive(
     <ul>
       <li v-for="transfer in transferList.transfers" :key="transfer.id">
         <div class="line">
+          <Icon :name="transfer.direction" />
           <span class="truncate" :title="`${transfer.name}\n${transfer.alias}`">
             {{ transfer.name }}
           </span>
           <span class="alias truncate">{{ transfer.alias }}</span>
           <IconButton
-            v-if="transfer.state.type === 'finished'"
+            v-if="transfer.direction === 'download' && transfer.state.type === 'finished'"
             icon="folder"
             label="Show in folder"
             small
@@ -81,6 +83,12 @@ li + li {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.line svg {
+  width: 13px;
+  height: 13px;
+  color: var(--text-faint);
 }
 
 .alias {

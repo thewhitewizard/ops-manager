@@ -16,6 +16,7 @@ pub mod disk;
 pub mod docker;
 mod error;
 pub mod favorites;
+pub mod files;
 mod host_keys;
 pub mod local;
 pub mod project;
@@ -27,6 +28,7 @@ pub mod ssh_config;
 mod store;
 pub mod tmux;
 pub mod tunnel;
+mod whereabouts;
 mod workspace;
 
 pub use error::{Error, Result};

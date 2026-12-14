@@ -5,6 +5,7 @@
 
 mod disk;
 mod docker;
+mod files;
 mod pty;
 mod server;
 mod tmux;
@@ -23,7 +24,7 @@ use tokio::{net::TcpListener, task::JoinHandle};
 pub enum ShellMode {
     /// A real local shell in a pseudo-terminal.
     Local,
-    /// Echoes its input and obeys `exit`, `size`, `flood` and `hang up`.
+    /// Echoes its input and obeys `cd`, `exit`, `size`, `flood` and `hang up`.
     Scripted,
 }
 

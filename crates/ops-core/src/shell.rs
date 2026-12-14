@@ -116,6 +116,11 @@ impl Shell {
         let _ = self.input.send(Input::Resize(size));
     }
 
+    /// Whether the program ended.
+    pub fn is_over(&self) -> bool {
+        self.closed.is_cancelled()
+    }
+
     /// Tells the shell that the terminal has rendered `bytes` more bytes.
     pub fn rendered(&self, bytes: usize) {
         self.flow.rendered(bytes);

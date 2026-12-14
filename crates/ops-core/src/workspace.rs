@@ -14,12 +14,14 @@ use crate::{
     connection::Connection,
     disk::{self, Disk},
     docker::{Action, Container, ContainerId, DockerUsage, Engine},
+    files::{Document, Files, Folder, Part},
     local,
     project::{self, NewProject, Project},
     prompt::Absent,
     shell::{Screen, Shell, Size},
     ssh_config::{HostSettings, LocalUser, SshConfig},
     tmux::{self, NewWindow, Window, WindowRef},
+    whereabouts,
 };
 
 pub type ShellId = u32;
@@ -60,12 +62,24 @@ type Slot = tokio::sync::Mutex<Weak<Link>>;
 pub(crate) struct Link {
     pub connection: Connection,
     pub engine: Engine,
+    files: Files,
+    /// Held while a terminal opens: the host starts them in the same order.
+    opening: tokio::sync::Mutex<()>,
 }
 
 struct OpenShell {
     shell: Shell,
-    /// Keeps the connection open, unless the shell is of this computer.
-    _link: Option<Arc<Link>>,
+    /// Nothing for a shell of this computer.
+    place: Option<Place>,
+}
+
+/// What a shell runs on a host.
+struct Place {
+    /// Keeps the connection open.
+    link: Arc<Link>,
+    program: Program,
+    /// On the host, once it was found.
+    process: Option<u32>,
 }
 
 impl Workspace {
@@ -99,9 +113,15 @@ impl Workspace {
             Program::ContainerShell(id) => Some(link.engine.shell(&link.connection, id).await?),
             Program::TmuxWindow(at) => Some(tmux::view(*at)),
         };
+        let _opening = link.opening.lock().await;
         let channel = link.connection.open_channel().await?;
         let shell = Shell::start(channel, command.as_deref(), size, screen).await?;
-        Ok(self.keep(shell, Some(link)))
+        let place = Place {
+            link: link.clone(),
+            program,
+            process: None,
+        };
+        Ok(self.keep(shell, Some(place)))
     }
 
     /// Opens a shell of this computer.
@@ -109,9 +129,9 @@ impl Workspace {
         Ok(self.keep(local::start(size, screen).await?, None))
     }
 
-    fn keep(&self, shell: Shell, link: Option<Arc<Link>>) -> ShellId {
+    fn keep(&self, shell: Shell, place: Option<Place>) -> ShellId {
         let id = self.next_shell.fetch_add(1, Ordering::Relaxed);
-        lock(&self.shells).insert(id, OpenShell { shell, _link: link });
+        lock(&self.shells).insert(id, OpenShell { shell, place });
         id
     }
 
@@ -231,6 +251,70 @@ impl Workspace {
         project::create(&link.connection, new).await
     }
 
+    /// Lists a folder over the existing connection; the home directory when
+    /// `path` is empty.
+    pub async fn folder(&self, alias: &str, path: &str) -> Result<Folder> {
+        let link = self.connected(alias).await?;
+        link.files.folder(&link.connection, path).await
+    }
+
+    /// Reads a text file over the existing connection.
+    pub async fn read_file(&self, alias: &str, path: &str, part: Part) -> Result<Document> {
+        let link = self.connected(alias).await?;
+        link.files.read(&link.connection, path, part).await
+    }
+
+    /// The folder a shell is in, or `None` when there is no telling: in a
+    /// container, or on a host that does not run Linux.
+    pub async fn whereabouts(&self, id: ShellId) -> Result<Option<String>> {
+        let place = lock(&self.shells)
+            .get(&id)
+            .and_then(|open| open.place.as_ref())
+            .map(|place| (place.link.clone(), place.program.clone()));
+        let Some((link, program)) = place else {
+            return Ok(None);
+        };
+        let folder = match program {
+            Program::LoginShell => {
+                let output = link.connection.exec(whereabouts::LIST).await?;
+                self.locate(id, &link, &whereabouts::parse(&output.stdout))
+            }
+            Program::TmuxWindow(at) => {
+                let command = whereabouts::of_window(at);
+                let output = link.connection.exec(&command).await?;
+                output.stdout.lines().last().map(str::to_owned)
+            }
+            Program::ContainerLogs(_) | Program::ContainerShell(_) => None,
+        };
+        Ok(folder.filter(|folder| folder.starts_with('/')))
+    }
+
+    fn locate(
+        &self,
+        id: ShellId,
+        link: &Arc<Link>,
+        terminals: &[whereabouts::Terminal],
+    ) -> Option<String> {
+        let mut shells = lock(&self.shells);
+        let mut places: Vec<_> = shells
+            .iter_mut()
+            .filter(|(_, open)| !open.shell.is_over())
+            .filter_map(|(id, open)| Some((*id, open.place.as_mut()?)))
+            .filter(|(_, place)| Arc::ptr_eq(&place.link, link))
+            .collect();
+        places.sort_by_key(|(id, _)| *id);
+        let mut known: Vec<_> = places.iter().map(|(_, place)| place.process).collect();
+        whereabouts::identify(&mut known, terminals);
+        for ((_, place), process) in places.iter_mut().zip(known) {
+            place.process = process;
+        }
+        let (_, place) = places.iter().find(|(shell, _)| *shell == id)?;
+        let terminal = terminals
+            .iter()
+            .find(|terminal| Some(terminal.process) == place.process)?;
+        Some(terminal.folder.clone())
+    }
+
     /// The connection to a host, opened if needed.
     pub(crate) async fn link(&self, alias: &str, attendance: Attendance) -> Result<Arc<Link>> {
         if attendance == Attendance::Attended {
@@ -258,6 +342,8 @@ impl Workspace {
         let link = Arc::new(Link {
             connection: Connection::open(route, &self.host_keys, prompter).await?,
             engine: Engine::default(),
+            files: Files::default(),
+            opening: tokio::sync::Mutex::default(),
         });
         *slot = Arc::downgrade(&link);
         Ok(link)

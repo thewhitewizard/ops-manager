@@ -11,14 +11,17 @@ use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use russh::{Channel, ChannelMsg, server::Msg};
 use tokio::sync::mpsc;
 
+use crate::files;
+
 pub async fn run(
     channel: Channel<Msg>,
     name: String,
+    folder: &Path,
     (cols, rows): (u32, u32),
     mut resizes: mpsc::UnboundedReceiver<(u32, u32)>,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     let pair = native_pty_system().openpty(size(cols, rows))?;
-    let mut child = pair.slave.spawn_command(shell(&name))?;
+    let mut child = pair.slave.spawn_command(shell(&name, folder))?;
     drop(pair.slave);
     let mut killer = child.clone_killer();
     let mut output = pair.master.try_clone_reader()?;
@@ -108,7 +111,8 @@ fn shell_program() -> &'static str {
     }
 }
 
-fn shell(name: &str) -> CommandBuilder {
+/// The shell writes where it is in the file `folder`.
+fn shell(name: &str, folder: &Path) -> CommandBuilder {
     let program = shell_program();
     let mut command = CommandBuilder::new(program);
     if program.contains("bash") {
@@ -119,6 +123,8 @@ fn shell(name: &str) -> CommandBuilder {
         "PS1",
         format!(r"\[\e[32m\]deploy@{name}\[\e[0m\]:\[\e[34m\]\w\[\e[0m\]\$ "),
     );
-    command.cwd(std::env::temp_dir());
+    command.env("OPS_DEMO_FOLDER", folder);
+    command.env("PROMPT_COMMAND", r#"printf %s "$PWD" > "$OPS_DEMO_FOLDER""#);
+    command.cwd(files::project());
     command
 }

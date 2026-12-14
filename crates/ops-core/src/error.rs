@@ -67,6 +67,9 @@ pub enum Error {
     Disk(String),
 
     #[error("{0}")]
+    File(String),
+
+    #[error("{0}")]
     Tunnel(String),
 
     #[error("The shell could not start: {0}")]

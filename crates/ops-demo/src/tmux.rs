@@ -1,7 +1,7 @@
 //! Just enough of tmux to answer Ops Manager: it remembers windows, but every
 //! one of them is a plain shell.
 
-use crate::docker::Reply;
+use crate::{docker::Reply, files};
 
 struct Window {
     session: u32,
@@ -74,6 +74,9 @@ impl Tmux {
         let arguments = &command[start..];
         Some(if arguments.contains(" list-windows ") {
             self.list()
+        } else if arguments.contains(" display-message ") {
+            // The folders of the windows are not in the demo project.
+            text(format!("{}/api\n", files::PROJECT))
         } else if arguments.contains(" new-window -d ") || arguments.contains(" new-session -d ") {
             self.create(command)
         } else if let Some(id) = arguments.strip_prefix("tmux kill-window -t @") {

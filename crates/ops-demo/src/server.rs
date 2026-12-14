@@ -1,7 +1,12 @@
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
+    fs,
     net::SocketAddr,
-    sync::{Arc, Mutex, PoisonError},
+    path::PathBuf,
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicU32, Ordering},
+    },
     time::Duration,
 };
 
@@ -18,6 +23,7 @@ use tokio::{
 use crate::{
     Login, Options, ShellMode, disk,
     docker::{self, Docker, Reply},
+    files::{self, Files},
     pty,
     tmux::Tmux,
 };
@@ -51,6 +57,36 @@ impl server::Server for Server {
             tmux: self.tmux.clone(),
             channels: HashMap::new(),
             terminals: HashMap::new(),
+            folders: Arc::default(),
+            opened: 0,
+        }
+    }
+}
+
+/// Where a terminal is: known, or written by its shell in a file.
+enum Place {
+    At(String),
+    In(PathBuf),
+}
+
+/// The terminals of a connection, by age.
+type Folders = Arc<Mutex<BTreeMap<u32, Place>>>;
+
+/// Removes a terminal from the list once it is over.
+struct Presence(Folders, u32);
+
+impl Presence {
+    fn go(&self, place: Place) {
+        let mut folders = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        folders.insert(self.1, place);
+    }
+}
+
+impl Drop for Presence {
+    fn drop(&mut self) {
+        let mut folders = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(Place::In(file)) = folders.remove(&self.1) {
+            let _ = fs::remove_file(file);
         }
     }
 }
@@ -67,6 +103,8 @@ pub struct Client {
     tmux: Arc<Mutex<Tmux>>,
     channels: HashMap<ChannelId, Channel<Msg>>,
     terminals: HashMap<ChannelId, Terminal>,
+    folders: Folders,
+    opened: u32,
 }
 
 impl Client {
@@ -88,10 +126,37 @@ impl Client {
         })
     }
 
+    /// Answers like a Linux host asked for the folders of its terminals.
+    fn tell_folders(&self, command: &str) -> Option<Reply> {
+        if !command.contains("/proc/[0-9]*") {
+            return None;
+        }
+        let folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
+        let lines = folders.iter().map(|(id, place)| {
+            let folder = match place {
+                Place::At(folder) => folder.clone(),
+                Place::In(file) => fs::read_to_string(file).unwrap_or_default(),
+            };
+            format!("{id} {} {folder}\n", 1000 + id)
+        });
+        Some(Reply::Text {
+            text: lines.collect(),
+            status: 0,
+        })
+    }
+
+    fn appear(&mut self) -> Presence {
+        self.opened += 1;
+        let presence = Presence(self.folders.clone(), self.opened);
+        presence.go(Place::At(files::PROJECT.into()));
+        presence
+    }
+
     fn start_shell(&mut self, id: ChannelId, session: &mut Session) {
         let Some(channel) = self.channels.remove(&id) else {
             return;
         };
+        let presence = self.appear();
         let (resized, resizes) = mpsc::unbounded_channel();
         let terminal = self.terminals.entry(id).or_default();
         terminal.resized = Some(resized);
@@ -99,14 +164,20 @@ impl Client {
         match self.options.shell {
             ShellMode::Local => {
                 let name = self.options.name.clone();
+                static STARTED: AtomicU32 = AtomicU32::new(0);
+                let count = STARTED.fetch_add(1, Ordering::Relaxed);
+                let name_on_disk = format!("ops-demo-{}-{count}", std::process::id());
+                let file = std::env::temp_dir().join(name_on_disk);
+                presence.go(Place::In(file.clone()));
                 tokio::spawn(async move {
-                    if let Err(error) = pty::run(channel, name, size, resizes).await {
+                    let _presence = presence;
+                    if let Err(error) = pty::run(channel, name, &file, size, resizes).await {
                         eprintln!("demo shell stopped: {error}");
                     }
                 });
             }
             ShellMode::Scripted => {
-                tokio::spawn(scripted(channel, session.handle(), size, resizes));
+                tokio::spawn(scripted(channel, session.handle(), size, resizes, presence));
             }
         }
     }
@@ -217,6 +288,25 @@ impl server::Handler for Client {
         Ok(())
     }
 
+    async fn subsystem_request(
+        &mut self,
+        id: ChannelId,
+        name: &str,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        match self.channels.remove(&id) {
+            Some(channel) if name == "sftp" => {
+                session.channel_success(id)?;
+                tokio::spawn(russh_sftp::server::run(
+                    channel.into_stream(),
+                    Files::default(),
+                ));
+                Ok(())
+            }
+            _ => session.channel_failure(id),
+        }
+    }
+
     async fn exec_request(
         &mut self,
         id: ChannelId,
@@ -228,6 +318,7 @@ impl server::Handler for Client {
         let answer = self
             .ask_docker(&command)
             .or_else(|| disk::answer(&command))
+            .or_else(|| self.tell_folders(&command))
             .or_else(|| self.ask_tmux(&command));
         if answer.is_none()
             && matches!(self.options.shell, ShellMode::Local)
@@ -249,7 +340,12 @@ impl server::Handler for Client {
         if matches!(reply, Reply::Shell) {
             self.start_shell(id, session);
         } else if let Some(channel) = self.channels.remove(&id) {
-            tokio::spawn(respond(channel, reply));
+            // Only terminals count, not commands.
+            let presence = self.terminals.contains_key(&id).then(|| self.appear());
+            tokio::spawn(async move {
+                let _presence = presence;
+                respond(channel, reply).await;
+            });
         }
         Ok(())
     }
@@ -319,6 +415,7 @@ async fn scripted(
     session: server::Handle,
     mut size: (u32, u32),
     mut resizes: mpsc::UnboundedReceiver<(u32, u32)>,
+    presence: Presence,
 ) {
     let (mut reader, writer) = channel.split();
     let mut line = Vec::new();
@@ -342,6 +439,9 @@ async fn scripted(
         }
         match std::mem::take(&mut line).as_slice() {
             b"exit" => return finish(&writer, 0).await,
+            [b'c', b'd', b' ', folder @ ..] => {
+                presence.go(Place::At(String::from_utf8_lossy(folder).into_owned()));
+            }
             b"size" => {
                 let answer = format!("{}x{}\n", size.0, size.1);
                 let _ = writer.data_bytes(answer).await;

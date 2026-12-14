@@ -180,6 +180,37 @@ select.field option {
   color: var(--text);
 }
 
+/* Floats over a pane, for what is selected in it. */
+.ask-claude {
+  position: absolute;
+  /* Above the layers of a terminal. */
+  z-index: 2;
+  right: 20px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay);
+}
+
+.ask-claude:hover {
+  background: var(--surface-raised);
+}
+
+/* Matches of the find bar in a file, in the colours of a terminal. */
+::highlight(found) {
+  background: #5c4d28;
+}
+
+::highlight(found-current) {
+  background: #9a7a2e;
+}
+
 /* State of something: a host, a container, a routine. */
 .light {
   flex: none;

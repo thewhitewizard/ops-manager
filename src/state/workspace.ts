@@ -11,18 +11,29 @@ import {
   type Direction,
   type Layout,
 } from "../model/layout";
+import { baseName } from "../model/files";
+
+/** A file shown in a pane, instead of a program. */
+export interface FileContent {
+  type: "file";
+  path: string;
+}
 
 export type PaneStatus = "connecting" | "open" | "ended";
 
 export interface Pane {
   id: number;
   alias: string;
-  program: Program;
-  /** Name of the container or of the tmux window, host name otherwise. */
+  content: Program | FileContent;
+  /** Name of the container, the tmux window or the file, host name otherwise. */
   title: string;
   status: PaneStatus;
   /** Scripts to type in the shell as soon as it is ready. */
   scripts: string[];
+  /** Identifies the running shell. */
+  shell: number | null;
+  /** How many times Enter was pressed in it. */
+  commands: number;
 }
 
 export interface Tab {
@@ -60,12 +71,23 @@ export const activeHost = computed(() => {
   return alias === THIS_COMPUTER ? undefined : alias;
 });
 
+/** State of the connection of the active pane. A file does not keep it open. */
+export const activeStatus = computed<PaneStatus | undefined>(() => {
+  const pane = activePane.value;
+  if (pane?.content.type !== "file") return pane?.status;
+  const connected = panes.value.some(
+    ({ alias, content, status }) =>
+      alias === pane.alias && content.type !== "file" && status === "open",
+  );
+  return connected ? "open" : "ended";
+});
+
 export function paneOf(id: number): Pane | undefined {
   return state.panes.get(id);
 }
 
 export function openHost(alias: string, placement: Placement = "tab") {
-  open({ alias, title: alias, program: { type: "loginShell" } }, placement);
+  open({ alias, title: alias, content: { type: "loginShell" } }, placement);
 }
 
 export function openContainer(
@@ -74,27 +96,38 @@ export function openContainer(
   type: "containerLogs" | "containerShell",
   placement: Placement = "tab",
 ) {
-  const program: Program = { type, container: container.id };
-  open({ alias, title: container.name, program }, placement);
+  const content: Program = { type, container: container.id };
+  open({ alias, title: container.name, content }, placement);
 }
 
 /** Opens a tmux window, or goes back to the terminal already showing it. */
 export function openWindow(alias: string, at: WindowRef, title: string, placement?: Placement) {
   const { session, window } = at;
   const shown = panes.value.find(
-    ({ alias: host, program, status }) =>
+    ({ alias: host, content, status }) =>
       host === alias &&
-      program.type === "tmuxWindow" &&
-      program.window === window &&
+      content.type === "tmuxWindow" &&
+      content.window === window &&
       status !== "ended",
   );
-  if (shown && !placement) {
-    const tab = state.tabs.find(({ layout }) => panesOf(layout).includes(shown.id))!;
-    state.activeTab = tab.id;
-    tab.activePane = shown.id;
-    return;
-  }
-  open({ alias, title, program: { type: "tmuxWindow", session, window } }, placement ?? "tab");
+  if (shown && !placement) goTo(shown);
+  else open({ alias, title, content: { type: "tmuxWindow", session, window } }, placement ?? "tab");
+}
+
+/** Shows a file, or goes back to the pane already showing it. */
+export function openFile(alias: string, path: string, placement?: Placement) {
+  const shown = panes.value.find(
+    ({ alias: host, content }) =>
+      host === alias && content.type === "file" && content.path === path,
+  );
+  if (shown && !placement) goTo(shown);
+  else open({ alias, title: baseName(path), content: { type: "file", path } }, placement ?? "tab");
+}
+
+function goTo({ id }: Pane) {
+  const tab = state.tabs.find(({ layout }) => panesOf(layout).includes(id))!;
+  state.activeTab = tab.id;
+  tab.activePane = id;
 }
 
 /** Types a script in the active shell, or in a new one. */
@@ -105,11 +138,11 @@ export function runScript(alias: string, script: string, target: Target) {
     return;
   }
   const placement = target === "here" ? (pane ? "column" : "tab") : target;
-  open({ alias, title: alias, program: { type: "loginShell" } }, placement, [script]);
+  open({ alias, title: alias, content: { type: "loginShell" } }, placement, [script]);
 }
 
 export function acceptsScripts(pane: Pane): boolean {
-  return pane.program.type === "loginShell" && pane.status !== "ended";
+  return pane.content.type === "loginShell" && pane.status !== "ended";
 }
 
 /** Hands over the scripts waiting for a pane. */
@@ -123,12 +156,12 @@ export function duplicateActive(placement: Placement) {
 }
 
 function open(
-  pane: Pick<Pane, "alias" | "title" | "program">,
+  pane: Pick<Pane, "alias" | "title" | "content">,
   placement: Placement,
   scripts: string[] = [],
 ) {
   const id = nextId();
-  state.panes.set(id, { ...pane, id, status: "connecting", scripts });
+  state.panes.set(id, { ...pane, id, status: "connecting", scripts, shell: null, commands: 0 });
   const tab = activeTab.value;
   if (placement !== "tab" && tab) {
     tab.layout = splitPane(tab.layout, tab.activePane, placement, id, nextId());
@@ -144,6 +177,17 @@ function open(
 export function setStatus(pane: number, status: PaneStatus) {
   const target = state.panes.get(pane);
   if (target) target.status = status;
+}
+
+export function setShell(pane: number, shell: number | null) {
+  const target = state.panes.get(pane);
+  if (target) target.shell = shell;
+}
+
+/** Enter was pressed in a pane: its shell may be in another folder now. */
+export function noticeCommand(pane: number) {
+  const target = state.panes.get(pane);
+  if (target) target.commands += 1;
 }
 
 export function activateTab(id: number) {

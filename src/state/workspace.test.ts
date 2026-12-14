@@ -5,9 +5,11 @@ import {
   activeTab,
   closePane,
   closeTab,
+  activeStatus,
   cycleTabs,
   duplicateActive,
   moveTab,
+  openFile,
   openHost,
   panes,
   runScript,
@@ -59,6 +61,23 @@ describe("workspace", () => {
     expect(activePane.value!.alias).toBe("a");
     moveTab(activeTab.value!.id, 1);
     expect(titles()).toEqual([["b"], ["a"]]);
+  });
+
+  it("shows a file once, and tells whether its host is still connected", () => {
+    openHost("a");
+    const shell = activePane.value!.id;
+    setStatus(shell, "open");
+    openFile("a", "/opt/app/main.py");
+    const file = activePane.value!;
+    expect(file.title).toBe("main.py");
+    expect(activeStatus.value).toBe("open");
+    cycleTabs(-1);
+    openFile("a", "/opt/app/main.py");
+    expect(activePane.value!.id).toBe(file.id);
+    openFile("a", "/opt/app/main.py", "row");
+    expect(panes.value).toHaveLength(3);
+    closePane(shell);
+    expect(activeStatus.value).toBe("ended");
   });
 
   it("types scripts in the active shell of the right host", () => {

@@ -10,6 +10,7 @@ use ops_core::{
     disk::Disk,
     docker::{Action, Container, ContainerId, DockerUsage},
     favorites::{Favorite, Favorites},
+    files::{Document, Folder, Part},
     local::{self, Computer},
     project::{NewProject, Project},
     routines::{Routine, RoutineId, Routines, Run, Status},
@@ -290,6 +291,33 @@ pub async fn create_project(
     project: NewProject,
 ) -> Result<Project> {
     Ok(workspace.create_project(&alias, &project).await?)
+}
+
+#[tauri::command]
+pub async fn list_folder(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+    path: String,
+) -> Result<Folder> {
+    Ok(workspace.folder(&alias, &path).await?)
+}
+
+#[tauri::command]
+pub async fn read_file(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+    path: String,
+    part: Part,
+) -> Result<Document> {
+    Ok(workspace.read_file(&alias, &path, part).await?)
+}
+
+#[tauri::command]
+pub async fn locate_shell(
+    workspace: State<'_, Arc<Workspace>>,
+    id: ShellId,
+) -> Result<Option<String>> {
+    Ok(workspace.whereabouts(id).await?)
 }
 
 #[tauri::command]

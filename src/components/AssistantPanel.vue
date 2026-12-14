@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { conversationOf, isReady, newConversation, sendDraft, stop } from "../state/assistant";
 import { preferences } from "../state/preferences";
-import { activeHost, activePane } from "../state/workspace";
+import { activeHost, activeStatus } from "../state/workspace";
 import AssistantReply from "./AssistantReply.vue";
 import IconButton from "./IconButton.vue";
 import ResizeHandle from "./ResizeHandle.vue";
@@ -12,7 +12,7 @@ import SuggestedCommand from "./SuggestedCommand.vue";
 const NEAR_END = 60;
 
 const alias = computed(() => activeHost.value ?? "");
-const connected = computed(() => activePane.value?.status === "open");
+const connected = computed(() => activeStatus.value === "open");
 const conversation = computed(() => conversationOf(alias.value));
 const busy = computed(() => conversation.value.activity !== "none");
 const thinking = computed(() => {

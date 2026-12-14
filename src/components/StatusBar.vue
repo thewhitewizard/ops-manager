@@ -12,7 +12,7 @@ import { openMenu } from "../state/interface";
 import { preferences, showPanel } from "../state/preferences";
 import { routineList } from "../state/routines";
 import { loadTunnels, places, refreshTunnels, visitPlace } from "../state/tunnels";
-import { activeHost, activePane } from "../state/workspace";
+import { activeHost, activePane, activeStatus } from "../state/workspace";
 import Icon from "./Icon.vue";
 import { usePolling } from "./polling";
 
@@ -27,7 +27,7 @@ onMounted(async () => {
 
 const alias = computed(() => activePane.value?.alias);
 /** Whether the shell is on a host we can ask about. */
-const connected = computed(() => !!activeHost.value && activePane.value?.status === "open");
+const connected = computed(() => !!activeHost.value && activeStatus.value === "open");
 
 /** Milliseconds, or "silent" when the host stopped answering. */
 const latency = ref<number | "silent">();
@@ -51,7 +51,7 @@ function refresh() {
 usePolling(() => [alias.value, connected.value], refresh, REFRESH_MS);
 
 const host = computed(() => {
-  const status = activePane.value?.status;
+  const status = activeStatus.value;
   if (status === "connecting")
     return { light: "busy", detail: activeHost.value ? "connecting…" : "starting…" };
   if (status === "ended") return { light: "bad", detail: "not connected" };

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { preferences } from "../state/preferences";
-import { activeHost, activePane } from "../state/workspace";
+import { activeHost, activePane, activeStatus } from "../state/workspace";
 import CommandList from "./CommandList.vue";
 import ContainerList from "./ContainerList.vue";
+import FileBrowser from "./FileBrowser.vue";
 import IconButton from "./IconButton.vue";
 import ResizeHandle from "./ResizeHandle.vue";
 import RoutineList from "./RoutineList.vue";
@@ -12,6 +13,7 @@ import TunnelList from "./TunnelList.vue";
 
 const VIEWS = [
   ["containers", "Containers", "containers"],
+  ["files", "Files", "folder"],
   ["sessions", "Sessions", "session"],
   ["tunnels", "Tunnels", "tunnel"],
   ["commands", "Commands", "bookmark"],
@@ -55,9 +57,14 @@ const title = computed(() => VIEWS.find(([view]) => view === preferences.panel)?
     <SessionList
       v-else-if="preferences.panel === 'sessions'"
       :alias="activePane.alias"
-      :status="activePane.status"
+      :status="activeStatus!"
     />
-    <ContainerList v-else :alias="activePane.alias" :status="activePane.status" />
+    <FileBrowser
+      v-else-if="preferences.panel === 'files'"
+      :alias="activePane.alias"
+      :status="activeStatus!"
+    />
+    <ContainerList v-else :alias="activePane.alias" :status="activeStatus!" />
   </aside>
 </template>
 

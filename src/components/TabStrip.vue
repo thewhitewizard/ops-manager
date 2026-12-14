@@ -18,6 +18,7 @@ const ICONS = {
   containerLogs: "logs",
   containerShell: "containers",
   tmuxWindow: "session",
+  file: "file",
 } as const;
 
 const DRAG_THRESHOLD = 5;
@@ -28,7 +29,7 @@ const items = computed(() => {
   const seen = new Map<string, number>();
   return tabs.value.map((tab) => {
     const pane = paneOf(tab.activePane)!;
-    const key = `${pane.alias}/${pane.program.type}/${pane.title}`;
+    const key = `${pane.alias}/${pane.content.type}/${pane.title}`;
     const rank = (seen.get(key) ?? 0) + 1;
     seen.set(key, rank);
     return {
@@ -96,7 +97,7 @@ function scroll(event: WheelEvent) {
       @mousedown.prevent
       @auxclick.middle="closeTab(tab.id)"
     >
-      <Icon class="kind" :name="ICONS[pane.program.type]" />
+      <Icon class="kind" :name="ICONS[pane.content.type]" />
       <span class="truncate">{{ label }}</span>
       <span v-if="others" class="others">+{{ others }}</span>
       <IconButton

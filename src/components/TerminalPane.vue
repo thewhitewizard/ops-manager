@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { THIS_COMPUTER, type Exit } from "../ipc";
+import { THIS_COMPUTER, type Exit, type Program } from "../ipc";
 import { excerptOf, originOf } from "../model/assistant";
 import { shortcutLabel } from "../shortcuts";
 import { attachExcerpt } from "../state/assistant";
@@ -10,7 +10,9 @@ import { preferences } from "../state/preferences";
 import {
   activatePane,
   closePane,
+  noticeCommand,
   runScript,
+  setShell,
   setStatus,
   takeScripts,
   type Pane,
@@ -22,6 +24,7 @@ import IconButton from "./IconButton.vue";
 
 const props = defineProps<{
   pane: Pane;
+  program: Program;
   visible: boolean;
   active: boolean;
   /** Whether to show a title bar, to tell split panes apart. */
@@ -38,11 +41,15 @@ const local = props.pane.alias === THIS_COMPUTER;
 
 const session = new TerminalSession(
   props.pane.alias,
-  props.pane.program,
+  props.program,
   {
-    connected: () => setStatus(props.pane.id, "open"),
+    connected: (shell) => {
+      setShell(props.pane.id, shell);
+      setStatus(props.pane.id, "open");
+    },
     exited,
     failed: (error) => (error.cancelled ? closePane(props.pane.id) : end(error.message)),
+    submitted: () => noticeCommand(props.pane.id),
     selected: (some) => (selected.value = some),
     asked: askAboutSelection,
   },
@@ -53,7 +60,7 @@ const session = new TerminalSession(
 function exited(exit: Exit) {
   if (exit.type === "lost") {
     end("Connection lost");
-  } else if (props.pane.program.type === "loginShell" || exit.code === 0) {
+  } else if (props.program.type === "loginShell" || exit.code === 0) {
     closePane(props.pane.id);
   } else {
     end(exit.code === null ? "Ended" : `Ended with code ${exit.code}`);
@@ -62,6 +69,7 @@ function exited(exit: Exit) {
 
 async function end(reason: string) {
   notice.value = reason;
+  setShell(props.pane.id, null);
   setStatus(props.pane.id, "ended");
   await nextTick();
   if (props.active) reconnectButton.value?.focus();
@@ -71,7 +79,7 @@ async function end(reason: string) {
 function askAboutSelection() {
   if (local || !selected.value) return;
   const text = excerptOf(session.takeSelection());
-  const origin = originOf(props.pane.program, props.pane.title);
+  const origin = originOf(props.program, props.pane.title);
   if (text) attachExcerpt(props.pane.alias, { text, origin });
 }
 
@@ -133,6 +141,8 @@ watch(
     for (const script of takeScripts(props.pane.id)) {
       if (!session.run(script)) runScript(props.pane.alias, script, "column");
     }
+    // A menu or a button may have sent them.
+    if (props.active) focus();
   },
   { immediate: true },
 );
@@ -166,7 +176,7 @@ watch(
     <button
       v-if="selected && !local && overlay.searchingPane !== pane.id"
       type="button"
-      class="ask"
+      class="ask-claude"
       :title="`Ask Claude about the selection (${shortcutLabel('L')})`"
       @mousedown.prevent
       @click="askAboutSelection"
@@ -181,7 +191,7 @@ watch(
     <div v-if="notice" class="notice" role="alert">
       <span class="reason">{{ notice }}</span>
       <button ref="reconnectButton" type="button" class="button" @click="reconnect">
-        {{ pane.program.type === "loginShell" && !local ? "Reconnect" : "Run again" }}
+        {{ program.type === "loginShell" && !local ? "Reconnect" : "Run again" }}
       </button>
     </div>
   </section>
@@ -228,27 +238,6 @@ header {
 
 .titled:not(.active) .screen {
   opacity: 0.62;
-}
-
-.ask {
-  position: absolute;
-  /* Above the layers of the terminal. */
-  z-index: 2;
-  right: 20px;
-  bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 12px 0 9px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface-overlay);
-  box-shadow: var(--shadow-overlay);
-}
-
-.ask:hover {
-  background: var(--surface-raised);
 }
 
 .connecting {

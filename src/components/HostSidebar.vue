@@ -16,7 +16,8 @@ const groups = computed(() => [here.value, hosts.value].filter(({ length }) => l
 const openShells = computed(() => {
   const counts = new Map<string, number>();
   for (const pane of panes.value) {
-    if (pane.status === "open") counts.set(pane.alias, (counts.get(pane.alias) ?? 0) + 1);
+    if (pane.status !== "open" || pane.content.type === "file") continue;
+    counts.set(pane.alias, (counts.get(pane.alias) ?? 0) + 1);
   }
   return counts;
 });

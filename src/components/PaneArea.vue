@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { measure, type Divider, type Rect } from "../model/layout";
 import { activeTab, paneOf, resize, type Tab } from "../state/workspace";
+import FilePane from "./FilePane.vue";
 import TerminalPane from "./TerminalPane.vue";
 
 const props = defineProps<{ tab: Tab }>();
@@ -63,16 +64,27 @@ function drag(event: PointerEvent, { split, axis, area: shared }: Divider) {
 
 <template>
   <div v-show="visible" ref="area" class="area">
-    <TerminalPane
-      v-for="{ pane, style } in tiles"
-      :key="pane.id"
-      class="tile"
-      :style="style"
-      :pane="pane"
-      :visible="visible"
-      :active="visible && pane.id === tab.activePane"
-      :titled="tiles.length > 1"
-    />
+    <template v-for="{ pane, style } in tiles" :key="pane.id">
+      <FilePane
+        v-if="pane.content.type === 'file'"
+        class="tile"
+        :style="style"
+        :pane="pane"
+        :file="pane.content"
+        :active="visible && pane.id === tab.activePane"
+        :titled="tiles.length > 1"
+      />
+      <TerminalPane
+        v-else
+        class="tile"
+        :style="style"
+        :pane="pane"
+        :program="pane.content"
+        :visible="visible"
+        :active="visible && pane.id === tab.activePane"
+        :titled="tiles.length > 1"
+      />
+    </template>
     <div
       v-for="divider in measured.dividers"
       :key="divider.split"

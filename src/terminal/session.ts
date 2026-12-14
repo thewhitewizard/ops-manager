@@ -34,11 +34,13 @@ const CLEAR_LINE = "\x15";
 const WINDOWS_CLEAR_LINE = "\x1b[27;1;27;1;0;1_\x1b[27;1;27;0;0;1_";
 
 export interface SessionEvents {
-  connected(): void;
+  connected(shell: number): void;
   exited(exit: Exit): void;
   failed(error: CommandError): void;
   /** Some text is now selected, or no longer is. */
   selected(some: boolean): void;
+  /** Enter was pressed. */
+  submitted(): void;
   /** The user wants to ask about what is selected. */
   asked(): void;
 }
@@ -101,6 +103,7 @@ export class TerminalSession {
     this.terminal.onData((data) => {
       if (!this.accepting) return;
       this.input += data;
+      if (data.includes("\r")) this.events.submitted();
       void this.sendInput();
     });
     this.terminal.onWriteParsed(() => this.watchForPrompt());
@@ -182,7 +185,7 @@ export class TerminalSession {
       void this.sendInput();
       this.sendSize();
       // A short program may already be over.
-      if (this.accepting) this.events.connected();
+      if (this.accepting) this.events.connected(shell);
     } catch (error) {
       if (!isCurrent()) return;
       this.accepting = false;

@@ -133,6 +133,36 @@ export interface Project {
   warning: string | null;
 }
 
+export interface FileEntry {
+  name: string;
+  /** "other" is a device, a socket, a link to nothing… */
+  kind: "folder" | "file" | "other";
+  /** Whether it is a link; the rest then describes what it leads to. */
+  link: boolean;
+  size: number;
+}
+
+export interface FolderContent {
+  /** Absolute, without links. */
+  path: string;
+  entries: FileEntry[];
+  /** How many more there are. */
+  leftOut: number;
+}
+
+/** Which part of a long file to read. */
+export type FilePart = "start" | "end";
+
+export interface RemoteFile {
+  size: number;
+  /** In seconds since 1970. */
+  modified: number | null;
+  /** Null when the file is not text. */
+  text: string | null;
+  /** Whether `text` is only a part of the file. */
+  partial: boolean;
+}
+
 export type Program =
   | { type: "loginShell" }
   | { type: "containerLogs"; container: string }
@@ -345,6 +375,20 @@ export function startClaude(
 
 export function createProject(alias: string, project: NewProject): Promise<Project> {
   return invoke("create_project", { alias, project });
+}
+
+/** Lists a folder of a connected host, or its home directory without a path. */
+export function listFolder(alias: string, path: string): Promise<FolderContent> {
+  return invoke("list_folder", { alias, path });
+}
+
+export function readFile(alias: string, path: string, part: FilePart): Promise<RemoteFile> {
+  return invoke("read_file", { alias, path, part });
+}
+
+/** The folder a shell is in, or null when there is no telling. */
+export function locateShell(id: number): Promise<string | null> {
+  return invoke("locate_shell", { id });
 }
 
 export function answerQuestion(id: number, reply: Reply): Promise<void> {

@@ -43,7 +43,9 @@ body,
 #app {
   height: 100%;
   margin: 0;
-  overflow: hidden;
+  position: relative;
+  /* Not `hidden`: giving the focus to something outside would scroll the window. */
+  overflow: clip;
 }
 
 body {

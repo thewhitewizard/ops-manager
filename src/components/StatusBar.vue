@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { pingHost, THIS_COMPUTER, type RoutineStatus } from "../ipc";
 import { fullness, usedShare } from "../model/disks";
 import { failuresOf } from "../model/routines";
+import { isActive, summarize } from "../model/transfers";
 import { healthOf } from "../model/tunnels";
 import { openPalette } from "../shortcuts";
 import { refreshDisks, storageOf } from "../state/disks";
@@ -11,6 +12,7 @@ import { computer } from "../state/hosts";
 import { openMenu } from "../state/interface";
 import { preferences, showPanel } from "../state/preferences";
 import { routineList } from "../state/routines";
+import { transferList } from "../state/transfers";
 import { loadTunnels, places, refreshTunnels, visitPlace } from "../state/tunnels";
 import { activeHost, activePane, activeStatus } from "../state/workspace";
 import Icon from "./Icon.vue";
@@ -96,6 +98,13 @@ const failedRoutines = computed(() =>
   ),
 );
 
+const transfers = computed(() => {
+  const { transfers } = transferList;
+  const failed =
+    !transfers.some(isActive) && transfers.some(({ state }) => state.type === "failed");
+  return { text: summarize(transfers), failed };
+});
+
 const tunnels = computed(() => places.value.flatMap(({ tunnel }) => tunnel ?? []));
 const tunnelText = computed(() => {
   const count = tunnels.value.length;
@@ -140,6 +149,17 @@ function showTunnels(event: MouseEvent) {
       <span class="truncate">{{ disk.text }}</span>
     </button>
     <span class="space" />
+    <button
+      v-if="transfers.text"
+      type="button"
+      :class="{ critical: transfers.failed }"
+      title="Show the copies"
+      @mousedown.prevent
+      @click="showPanel('files')"
+    >
+      <Icon name="download" />
+      <span class="truncate">{{ transfers.text }}</span>
+    </button>
     <button
       v-if="runningRoutines"
       type="button"

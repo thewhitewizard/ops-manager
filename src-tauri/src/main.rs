@@ -8,7 +8,7 @@ use std::{error::Error, path::PathBuf, sync::Arc};
 
 use ops_core::{
     HostKeyStore, Workspace, assistant::Assistant, commands::Commands, favorites::Favorites,
-    routines::Routines, tunnel::Tunnels,
+    routines::Routines, transfer::Transfers, tunnel::Tunnels,
 };
 use tauri::{App, Manager, RunEvent, WindowEvent};
 use tracing_subscriber::EnvFilter;
@@ -24,6 +24,11 @@ const CONFIG_VARIABLE: &str = "OPS_MANAGER_SSH_CONFIG";
 const DATA_VARIABLE: &str = "OPS_MANAGER_DATA_DIR";
 /// Overrides where routines write their results.
 const RESULTS_VARIABLE: &str = "OPS_MANAGER_RESULTS_DIR";
+/// Overrides where files are downloaded.
+const DOWNLOADS_VARIABLE: &str = "OPS_MANAGER_DOWNLOADS_DIR";
+
+/// Where files are downloaded, unless the user chooses.
+pub struct Downloads(PathBuf);
 
 fn main() {
     tracing_subscriber::fmt()
@@ -41,6 +46,7 @@ fn main() {
     }
     builder
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
@@ -74,6 +80,11 @@ fn main() {
             commands::list_folder,
             commands::read_file,
             commands::locate_shell,
+            commands::choose_destination,
+            commands::download,
+            commands::list_transfers,
+            commands::remove_transfer,
+            commands::reveal_transfer,
             commands::answer_question,
             commands::list_commands,
             commands::save_command,
@@ -118,6 +129,10 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
         Some(directory) => directory,
         None => app.path().document_dir()?.join("Ops Manager"),
     };
+    let downloads = match path_variable(DOWNLOADS_VARIABLE) {
+        Some(directory) => directory,
+        None => app.path().download_dir()?,
+    };
     let config = path_variable(CONFIG_VARIABLE).unwrap_or_else(|| ssh.join("config"));
     let host_keys = HostKeyStore::new(
         vec![ssh.join("known_hosts"), ssh.join("known_hosts2")],
@@ -133,6 +148,8 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
     let observer = Arc::new(RoutineObserver(app.handle().clone()));
     let routines = Arc::new(Routines::new(&data, results, workspace.clone(), observer));
     app.manage(Tunnels::new(workspace.clone()));
+    app.manage(Transfers::new(workspace.clone()));
+    app.manage(Downloads(downloads));
     app.manage(workspace);
     app.manage(Assistant::default());
     app.manage(Commands::new(&data));

@@ -9,6 +9,7 @@ import IconButton from "./IconButton.vue";
 import ResizeHandle from "./ResizeHandle.vue";
 import RoutineList from "./RoutineList.vue";
 import SessionList from "./SessionList.vue";
+import TransferList from "./TransferList.vue";
 import TunnelList from "./TunnelList.vue";
 
 const VIEWS = [
@@ -65,6 +66,7 @@ const title = computed(() => VIEWS.find(([view]) => view === preferences.panel)?
       :status="activeStatus!"
     />
     <ContainerList v-else :alias="activePane.alias" :status="activeStatus!" />
+    <TransferList v-if="preferences.panel === 'files'" />
   </aside>
 </template>
 

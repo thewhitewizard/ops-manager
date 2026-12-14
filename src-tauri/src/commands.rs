@@ -18,16 +18,21 @@ use ops_core::{
     shell::{Exit, Screen, Size},
     ssh_config::HostSummary,
     tmux::{NewWindow, Window, WindowRef},
+    transfer::{Destination, Transfer, TransferId, Transfers},
     tunnel::{Target, Tunnel, TunnelId, Tunnels},
 };
 use serde::{Deserialize, Serialize, Serializer};
 use tauri::{
-    AppHandle, State,
+    AppHandle, State, WebviewWindow,
     ipc::{Channel, InvokeResponseBody},
 };
+use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::questions::{Questions, Reply};
+use crate::{
+    Downloads,
+    questions::{Questions, Reply},
+};
 
 type Result<T> = std::result::Result<T, CommandError>;
 
@@ -310,6 +315,60 @@ pub async fn read_file(
     part: Part,
 ) -> Result<Document> {
     Ok(workspace.read_file(&alias, &path, part).await?)
+}
+
+/// Asks where to put a file, or in which folder to put a folder.
+#[tauri::command]
+pub async fn choose_destination(
+    window: WebviewWindow,
+    downloads: State<'_, Downloads>,
+    name: String,
+    folder: bool,
+) -> Result<Option<Destination>> {
+    let dialog = window.dialog().file().set_parent(&window);
+    let dialog = dialog.set_directory(&downloads.0);
+    let path = |chosen: FilePath| chosen.into_path().ok();
+    Ok(if folder {
+        let chosen = dialog.blocking_pick_folder().and_then(path);
+        chosen.map(Destination::Folder)
+    } else {
+        let chosen = dialog.set_file_name(name).blocking_save_file();
+        chosen.and_then(path).map(Destination::File)
+    })
+}
+
+/// Downloads to the usual folder of this computer, unless told otherwise.
+#[tauri::command]
+pub async fn download(
+    transfers: State<'_, Transfers>,
+    downloads: State<'_, Downloads>,
+    alias: String,
+    path: String,
+    destination: Option<Destination>,
+) -> Result<TransferId> {
+    let destination = destination.unwrap_or_else(|| Destination::Folder(downloads.0.clone()));
+    Ok(transfers.download(&alias, &path, destination).await?)
+}
+
+#[tauri::command]
+pub fn list_transfers(transfers: State<Transfers>) -> Vec<Transfer> {
+    transfers.list()
+}
+
+#[tauri::command]
+pub fn remove_transfer(transfers: State<Transfers>, id: TransferId) {
+    transfers.remove(id);
+}
+
+/// Shows what was downloaded in the file manager.
+#[tauri::command]
+pub fn reveal_transfer(app: AppHandle, transfers: State<Transfers>, id: TransferId) -> Result<()> {
+    if let Some(path) = transfers.result(id) {
+        app.opener()
+            .reveal_item_in_dir(path)
+            .map_err(|error| Error::Io(std::io::Error::other(error)))?;
+    }
+    Ok(())
 }
 
 #[tauri::command]

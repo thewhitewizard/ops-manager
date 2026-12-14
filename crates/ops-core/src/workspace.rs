@@ -63,6 +63,8 @@ pub(crate) struct Link {
     pub connection: Connection,
     pub engine: Engine,
     files: Files,
+    /// Held while files are copied: one copy at a time.
+    pub transferring: tokio::sync::Mutex<()>,
     /// Held while a terminal opens: the host starts them in the same order.
     opening: tokio::sync::Mutex<()>,
 }
@@ -343,6 +345,7 @@ impl Workspace {
             connection: Connection::open(route, &self.host_keys, prompter).await?,
             engine: Engine::default(),
             files: Files::default(),
+            transferring: tokio::sync::Mutex::default(),
             opening: tokio::sync::Mutex::default(),
         });
         *slot = Arc::downgrade(&link);

@@ -386,6 +386,53 @@ export function readFile(alias: string, path: string, part: FilePart): Promise<R
   return invoke("read_file", { alias, path, part });
 }
 
+/** Where to put what is downloaded. */
+export interface Destination {
+  type: "folder" | "file";
+  path: string;
+}
+
+/** A copy between a host and this computer. */
+export interface Transfer {
+  id: number;
+  alias: string;
+  name: string;
+  /** In bytes. */
+  done: number;
+  total: number;
+  /** How many files and folders were left out. */
+  skipped: number;
+  state: { type: "waiting" | "running" | "finished" } | { type: "failed"; message: string };
+}
+
+/** Asks where to put a file, or a folder. Null when the user gives up. */
+export function chooseDestination(name: string, folder: boolean): Promise<Destination | null> {
+  return invoke("choose_destination", { name, folder });
+}
+
+/** Starts copying a file or a folder, to the usual folder without a destination. */
+export function downloadFile(
+  alias: string,
+  path: string,
+  destination: Destination | null,
+): Promise<number> {
+  return invoke("download", { alias, path, destination });
+}
+
+export function listTransfers(): Promise<Transfer[]> {
+  return invoke("list_transfers");
+}
+
+/** Stops a copy if needed, and forgets it. */
+export function removeTransfer(id: number): Promise<void> {
+  return invoke("remove_transfer", { id });
+}
+
+/** Shows what was downloaded in the file manager. */
+export function revealTransfer(id: number): Promise<void> {
+  return invoke("reveal_transfer", { id });
+}
+
 /** The folder a shell is in, or null when there is no telling. */
 export function locateShell(id: number): Promise<string | null> {
   return invoke("locate_shell", { id });

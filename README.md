@@ -65,8 +65,12 @@ follows. Go elsewhere in the tree and it stays there, until you press the target
 - Click a file to read it in a tab. Right-click it to open it in a split, next to the shell.
 - Right-click a folder to go there in the shell.
 - `Ctrl+Shift+F` finds text in a file. Select a part of it to ask Claude about it.
-- Files are read over SFTP, on the connection already open. Nothing can be changed, and you see what
-  your account can read: not what needs `sudo`.
+- Right-click a file or a folder to download it. It goes to your downloads folder, unless you choose
+  **Download as…**, and never replaces anything there on its own. Copies go on in the background, below
+  the tree: one at a time for each host, so your shells stay quick.
+- Of a folder, what cannot be read is left out, as well as links to other folders. You are told how many.
+- Files are read over SFTP, on the connection already open. You see what your account can read: not what
+  needs `sudo`.
 - Of a file over 1 MB, the start or the end is shown.
 - Following a shell works on Linux hosts and in tmux. It stops where your account cannot look, such as
   in `sudo -i`. The files of containers are not shown.

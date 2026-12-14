@@ -4,7 +4,7 @@
 src/                 Interface: Vue 3 and xterm.js
 src-tauri/           Desktop shell: exposes the core as commands
 crates/ops-core/     SSH configuration, connections, shells, Docker, commands, routines,
-                     assistant, tunnels, files
+                     assistant, tunnels, files, copies
 crates/ops-demo/     Local SSH server with a fake Docker engine and files
 ```
 
@@ -59,6 +59,19 @@ read with `docker inspect` by name: the name stays when Compose creates the cont
 `Files` keeps one SFTP session for each connection, started when first needed and dropped when it fails.
 It only reads. A file is opened once it is known to be a regular one: opening a pipe would block the
 server.
+
+`Transfers` copies files. Each copy has its own SFTP session, not to delay browsing, and holds the
+connection of its host.
+
+- The copies of a host wait for each other: OpenSSH allows 10 sessions on a connection, and each shell
+  is one.
+- About 1 MB is on its way at most. More would be faster far away, but the output of the shells would
+  wait behind it.
+- A download is written next to its place under the name `*.part`, then renamed. It is deleted when it
+  fails or is stopped.
+- File names come from the host, and `..\run.bat` is a valid one on Linux: they are cleaned before they
+  are used on this computer.
+- The interface asks for the list of copies every 400 ms while one runs.
 
 `whereabouts` finds the folder of a shell from outside, as most shells do not tell it. The terminals of
 a connection are the children of its `sshd` process that have a tty, and `/proc` gives the folder of

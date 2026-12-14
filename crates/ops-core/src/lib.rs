@@ -5,7 +5,7 @@
 //! opens shells of this computer, described by [`local`].
 //! [`commands`] and [`routines`] hold what the user saved to run later, and
 //! [`assistant`] talks to Claude about a host. [`tunnel`] brings remote ports to
-//! this computer.
+//! this computer, and [`transfer`] copies files.
 
 pub mod assistant;
 mod auth;
@@ -27,6 +27,7 @@ pub mod shell;
 pub mod ssh_config;
 mod store;
 pub mod tmux;
+pub mod transfer;
 pub mod tunnel;
 mod whereabouts;
 mod workspace;

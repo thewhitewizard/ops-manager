@@ -7,7 +7,8 @@ import { countLines, findAll, sizeOf } from "../model/files";
 import { shortcutLabel } from "../shortcuts";
 import { attachExcerpt } from "../state/assistant";
 import { covered, overlay } from "../state/interface";
-import { preferences } from "../state/preferences";
+import { preferences, showPanel } from "../state/preferences";
+import { download } from "../state/transfers";
 import {
   activatePane,
   closePane,
@@ -70,6 +71,12 @@ async function load(wanted = part.value) {
     setStatus(props.pane.id, "ended");
   }
   loading.value = false;
+}
+
+function downloadThis() {
+  // Where the copy can be followed.
+  showPanel("files");
+  void download(props.pane.alias, props.file.path);
 }
 
 function focus() {
@@ -210,6 +217,7 @@ watch(
         <bdi>{{ file.path }}</bdi>
       </span>
       <span class="details">{{ details }}</span>
+      <IconButton icon="download" label="Download" small @click="downloadThis" />
       <IconButton icon="refresh" label="Read again" small :disabled="loading" @click="load()" />
       <IconButton
         v-if="titled"

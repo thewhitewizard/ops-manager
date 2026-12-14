@@ -5,6 +5,7 @@ import { renderScript } from "../ipc";
 import { ancestorsOf, parentOf, rowsOf, sizeOf, type Row } from "../model/files";
 import { browserOf, followShell, refreshTree, toggleFolder, visitFolder } from "../state/files";
 import { openMenu, type MenuItem } from "../state/interface";
+import { download, downloadTo } from "../state/transfers";
 import {
   activePane,
   openFile,
@@ -95,6 +96,16 @@ function showMenu(event: MouseEvent, row: EntryRow) {
       { label: "Open", action: () => open(row) },
       { label: "Open in split right", action: () => open(row, "row") },
       { label: "Open in split down", action: () => open(row, "column") },
+    );
+  }
+  if (entry.kind !== "other") {
+    const folder = entry.kind === "folder";
+    items.push(
+      { label: "Download", separated: true, action: () => void download(props.alias, path) },
+      {
+        label: folder ? "Download to…" : "Download as…",
+        action: () => void downloadTo(props.alias, path, folder),
+      },
     );
   }
   openMenu(event, items);

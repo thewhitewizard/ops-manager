@@ -5,7 +5,7 @@ use std::{fmt::Display, io::SeekFrom, sync::Arc, time::Duration};
 use futures_util::future::join_all;
 use russh::ChannelMsg;
 use russh_sftp::{
-    client::{SftpSession, error::Error as SftpError},
+    client::{Config, SftpSession, error::Error as SftpError},
     protocol::{FileAttributes, StatusCode},
 };
 use serde::{Deserialize, Serialize};
@@ -110,8 +110,7 @@ impl Files {
         if let Some(session) = &*session {
             return Ok(session.clone());
         }
-        let started = timeout(START_TIMEOUT, start(connection)).await;
-        let started = Arc::new(started.map_err(|_| Error::Timeout)??);
+        let started = Arc::new(start(connection, Config::default()).await?);
         *session = Some(started.clone());
         Ok(started)
     }
@@ -138,7 +137,12 @@ impl Files {
     }
 }
 
-async fn start(connection: &Connection) -> Result<SftpSession> {
+pub(crate) async fn start(connection: &Connection, config: Config) -> Result<SftpSession> {
+    let starting = timeout(START_TIMEOUT, open(connection, config)).await;
+    starting.map_err(|_| Error::Timeout)?
+}
+
+async fn open(connection: &Connection, config: Config) -> Result<SftpSession> {
     let mut channel = connection.open_channel().await?;
     channel.request_subsystem(true, "sftp").await?;
     loop {
@@ -154,7 +158,7 @@ async fn start(connection: &Connection) -> Result<SftpSession> {
             Some(_) => {}
         }
     }
-    let session = SftpSession::new(channel.into_stream()).await;
+    let session = SftpSession::new_with_config(channel.into_stream(), config).await;
     session.map_err(|error| Error::File(format!("The files could not be read: {error}")))
 }
 
@@ -217,11 +221,17 @@ async fn read(
     Ok(bytes)
 }
 
-fn join(folder: &str, name: &str) -> String {
+pub(crate) fn join(folder: &str, name: &str) -> String {
     format!("{}/{name}", folder.trim_end_matches('/'))
 }
 
-fn kind(attributes: &FileAttributes) -> Kind {
+/// The last part of a path.
+pub(crate) fn name(path: &str) -> &str {
+    let path = path.trim_end_matches('/');
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+pub(crate) fn kind(attributes: &FileAttributes) -> Kind {
     if attributes.is_dir() {
         Kind::Folder
     } else if attributes.is_regular() {
@@ -253,7 +263,7 @@ fn decode(mut bytes: Vec<u8>, part: Option<Part>) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn explain(code: StatusCode, message: &dyn Display, path: &str) -> String {
+pub(crate) fn explain(code: StatusCode, message: &dyn Display, path: &str) -> String {
     let path = if path.is_empty() { "~" } else { path };
     match code {
         StatusCode::PermissionDenied => format!("Your account cannot read “{path}”"),

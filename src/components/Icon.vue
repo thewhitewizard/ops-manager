@@ -12,6 +12,7 @@ const SHAPES = {
   down: "M4 6.5l4 4 4-4",
   edit: "M3 13l.6-2.7 7.4-7.4 2.1 2.1-7.4 7.4z",
   file: "M4 2.5h5l3 3v8H4zM9 2.5v3h3",
+  download: "M8 2.5v7.5M4.8 7L8 10.2 11.2 7M3 13.5h10",
   external: "M9.5 2.5h4v4M13.5 2.5l-6 6M11.5 9.5v4h-9v-9h4",
   folder: "M2.5 4h4l1.5 1.5h5.5v7h-11z",
   follow: "M8 10.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8 2v2M8 12v2M2 8h2M12 8h2",

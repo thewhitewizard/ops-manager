@@ -38,6 +38,14 @@ read with `docker inspect` by name: the name stays when Compose creates the cont
   therefore has a 32 MiB buffer, and is closed when it is full and not read at all for 3 seconds.
 - Windows lets two programs listen on the same port at different addresses. A port is only used when
   it is free on all of them, so a tunnel never hides a local server.
+- `Favorites` stores where starred tunnels lead, not the tunnels: the interface matches them with the
+  open ones by host and target.
+
+### Status bar
+
+The status bar only uses connections that are already open. It pings the host of the active shell every
+5 seconds, and reads its disks at most once a minute. It never asks Docker for its disk usage, which
+makes the host work.
 
 ### tmux windows
 
@@ -84,8 +92,8 @@ one is caught up, once.
 A scheduled run connects with a prompter that declines every question. Errors only the user can fix
 pause the routine, as repeated failed logins can get a computer banned.
 
-Commands, routines and history are JSON files in the application data folder. They are read afresh
-each time, replaced atomically, and never overwritten when they cannot be read.
+Commands, favorite tunnels, routines and history are JSON files in the application data folder. They
+are read afresh each time, replaced atomically, and never overwritten when they cannot be read.
 
 ### Assistant
 

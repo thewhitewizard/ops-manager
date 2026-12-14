@@ -58,7 +58,13 @@ your browser. For a database, the Tunnels view gives the local address to use, s
 - Only your computer can use it: nothing is published, on the host or on your network.
 - It does not need an open shell, and connects again by itself after a network cut. It never asks for
   a password on its own: open a shell on the host if it needs one.
-- Tunnels close with the window.
+- Tunnels close with the window. Star one to keep it: it then opens again in one click, from the
+  Tunnels view or the status bar.
+
+### Status bar
+
+The bar at the bottom shows the host of the active shell and how long it takes to answer, a disk about
+to be full, routines that run or failed, and tunnels. Apart from the version, each item can be clicked.
 - A download left paused for long is cut, as it would freeze the shells of the same host.
 
 ### Commands

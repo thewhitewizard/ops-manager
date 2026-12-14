@@ -25,6 +25,19 @@ report the disk below. What Docker stores comes from `docker system df`, asked e
 most because the server has to measure its volumes. Shared layers can make it exceed the used
 space; the interface then scales it down.
 
+### Shells
+
+A `Shell` shows what a `Source` gives: an SSH channel, or a terminal of this computer opened by
+`local` with `portable-pty`. Flow control is the same for both. Terminals only have blocking calls, so
+a local one takes three threads: to read, to write, and to wait for the program.
+
+- Closing a terminal ends what runs in it. Windows may wait for its output to be read first: the
+  reader goes on after the tab is closed. A shell still there 6 seconds later is killed.
+- Windows asks where the cursor is before it starts anything; xterm.js answers. It also redraws the
+  screen when it is resized, so xterm.js is told its version.
+- The interface uses the alias `This computer` for these shells. An alias cannot contain spaces, so
+  no host is hidden by it.
+
 ### Tunnels
 
 `Tunnels` listens on both loopback addresses and opens one `direct-tcpip` channel for each local

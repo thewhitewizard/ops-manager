@@ -5,7 +5,7 @@ shells as you need in the middle, and the Docker containers of the current host 
 
 ![Three shells on one host, next to its containers](docs/screenshot.png)
 
-Ops Manager is young (0.8). It is developed and tested on Windows; the code is meant to be portable
+Ops Manager is young (0.10). It is developed and tested on Windows; the code is meant to be portable
 to macOS and Linux, but neither has been tried yet.
 
 ## What it does
@@ -14,6 +14,7 @@ to macOS and Linux, but neither has been tried yet.
   file is never modified.
 - **Opens several shells per host** in tabs and splits, over a single SSH connection: only the first
   one authenticates.
+- **Opens shells on this computer** next to them: PowerShell on Windows, your login shell elsewhere.
 - **Shows containers** grouped by Compose project, with health and published ports. Follow logs or
   open a shell in one click. Start, stop or restart a container or a whole project from the
   right-click menu. It calls `docker`, then `sudo -n docker` if your account needs it.
@@ -58,6 +59,7 @@ your browser. For a database, the Tunnels view gives the local address to use, s
 - Only your computer can use it: nothing is published, on the host or on your network.
 - It does not need an open shell, and connects again by itself after a network cut. It never asks for
   a password on its own: open a shell on the host if it needs one.
+- A download left paused for long is cut, as it would freeze the shells of the same host.
 - Tunnels close with the window. Star one to keep it: it then opens again in one click, from the
   Tunnels view or the status bar.
 
@@ -65,7 +67,6 @@ your browser. For a database, the Tunnels view gives the local address to use, s
 
 The bar at the bottom shows the host of the active shell and how long it takes to answer, a disk about
 to be full, routines that run or failed, and tunnels. Apart from the version, each item can be clicked.
-- A download left paused for long is cut, as it would freeze the shells of the same host.
 
 ### Commands
 
@@ -75,6 +76,15 @@ the host, and types the command in the active shell. It can also open a new tab 
 
 A value always stays a single piece of text, even with spaces or quotes in it. `${HOME}`,
 `{{json .}}` and `{a,b}` are left alone.
+
+Commands also run in a shell of this computer. In PowerShell, values are quoted for it, but a command
+written for Linux may not work there.
+
+### This computer
+
+Double-click **This computer**, above the hosts, to open a shell without SSH. On Windows it is
+PowerShell 7 when it is installed, Windows PowerShell otherwise. Closing the tab ends what runs in it,
+like closing any terminal. Containers, sessions, disks, routines and the assistant are for hosts only.
 
 ### Routines
 

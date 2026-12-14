@@ -3,18 +3,21 @@
 //! [`Workspace`] is the entry point: it owns the SSH configuration, one
 //! connection per host, and the shells multiplexed on those connections. It also
 //! opens shells of this computer, described by [`local`].
-//! [`commands`] and [`routines`] hold what the user saved to run later, and
+//! [`commands`] and [`routines`] hold what the user saved to run later,
+//! [`broadcast`] runs a command on several hosts at once, and
 //! [`assistant`] talks to Claude about a host. [`tunnel`] brings remote ports to
 //! this computer, and [`transfer`] copies files.
 
 pub mod assistant;
 mod auth;
+pub mod broadcast;
 pub mod claude;
 pub mod commands;
 mod connection;
 pub mod disk;
 pub mod docker;
 mod error;
+mod excerpt;
 pub mod favorites;
 pub mod files;
 mod host_keys;

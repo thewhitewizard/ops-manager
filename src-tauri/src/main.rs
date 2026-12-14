@@ -7,8 +7,8 @@ mod questions;
 use std::{error::Error, path::PathBuf, sync::Arc};
 
 use ops_core::{
-    HostKeyStore, Workspace, assistant::Assistant, commands::Commands, favorites::Favorites,
-    routines::Routines, transfer::Transfers, tunnel::Tunnels,
+    HostKeyStore, Workspace, assistant::Assistant, broadcast::Broadcasts, commands::Commands,
+    favorites::Favorites, routines::Routines, transfer::Transfers, tunnel::Tunnels,
 };
 use tauri::{App, Manager, RunEvent, WindowEvent};
 use tracing_subscriber::EnvFilter;
@@ -104,6 +104,8 @@ fn main() {
             commands::open_results,
             commands::ask_assistant,
             commands::run_suggestion,
+            commands::broadcast,
+            commands::stop_broadcast,
             commands::stop_assistant,
             commands::forget_assistant,
         ])
@@ -156,6 +158,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
     app.manage(Downloads(downloads));
     app.manage(workspace);
     app.manage(Assistant::default());
+    app.manage(Broadcasts::default());
     app.manage(Commands::new(&data));
     app.manage(Favorites::new(&data));
     app.manage(routines.clone());

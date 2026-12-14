@@ -34,6 +34,7 @@ to macOS and Linux, but neither has been tried yet.
 - **Shows disk space**, and how much of it goes to Docker images, volumes and build cache. A disk
   over 80% full stays in sight.
 - **Runs saved commands** in the shell you are in, asking for the parts that change.
+- **Broadcasts a command** to several hosts, and puts together those that answer the same.
 - **Runs routines** on a schedule, on one or several hosts, and keeps their output in text files.
 - **Reconnects** a shell after a network cut, without losing what was on screen.
 
@@ -110,6 +111,22 @@ A value always stays a single piece of text, even with spaces or quotes in it. `
 
 Commands also run in a shell of this computer. In PowerShell, values are quoted for it, but a command
 written for Linux may not work there.
+
+### Broadcast
+
+Press the button next to **Hosts** to run a command on several hosts at once, or right-click a saved
+command and choose **Run on several hosts…**. Pick the hosts, type the command and check both before it
+runs.
+
+![One command on four hosts: two answer the same, one differs, one fails](docs/broadcast.png)
+
+- Hosts that answer exactly the same are shown together, so the odd one stands out. **By host** lists
+  them one by one.
+- Each host answers when it is ready. Try the failed ones again, or open a shell there.
+- A command runs once, without a terminal: it cannot ask for a password, so `sudo` only works where it
+  needs none, and `cd` does not last until the next command.
+- **Stop** stops waiting. What was started may go on running on the hosts.
+- A host that refuses the login is never tried again on its own.
 
 ### This computer
 

@@ -3,6 +3,7 @@ import type { ListedCommand } from "../ipc";
 import { commandList, newCommand, runCommand } from "../state/commands";
 import { openMenu, overlay } from "../state/interface";
 import { newRoutine } from "../state/routines";
+import { openBroadcast } from "../state/workspace";
 import IconButton from "./IconButton.vue";
 import PanelItem from "./PanelItem.vue";
 
@@ -19,12 +20,21 @@ function schedule(command: ListedCommand) {
   }
 }
 
+function broadcast(command: ListedCommand) {
+  if (command.variables.length) {
+    overlay.dialog = { type: "prepareCommand", command, purpose: "broadcast" };
+  } else {
+    openBroadcast(command.script);
+  }
+}
+
 function showMenu(event: MouseEvent, command: ListedCommand) {
   openMenu(event, [
     { label: "Run in active shell", action: () => runCommand(command, "here") },
     { label: "Run in split right", action: () => runCommand(command, "row") },
     { label: "Run in split down", action: () => runCommand(command, "column") },
     { label: "Run in new tab", action: () => runCommand(command, "tab") },
+    { label: "Run on several hosts…", action: () => broadcast(command) },
     { label: "Schedule…", action: () => schedule(command) },
     { label: "Edit…", action: () => edit(command) },
   ]);

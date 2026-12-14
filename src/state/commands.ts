@@ -33,7 +33,7 @@ export function matchCommands(commands: readonly ListedCommand[], query: string)
 /** Runs a command at once, or asks first for what it needs. */
 export function runCommand(command: ListedCommand, target: Target) {
   const pane = activePane.value;
-  if (pane && !command.variables.length) runScript(pane.alias, command.script, target);
+  if (pane?.alias && !command.variables.length) runScript(pane.alias, command.script, target);
   else overlay.dialog = { type: "prepareCommand", command, purpose: target };
 }
 

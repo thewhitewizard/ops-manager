@@ -10,6 +10,7 @@ import PrepareCommand from "./components/PrepareCommand.vue";
 import QuestionDialog from "./components/QuestionDialog.vue";
 import RoutineEditor from "./components/RoutineEditor.vue";
 import CloseWindow from "./components/CloseWindow.vue";
+import ConfirmBroadcast from "./components/ConfirmBroadcast.vue";
 import ControlContainers from "./components/ControlContainers.vue";
 import LaunchClaude from "./components/LaunchClaude.vue";
 import NewProject from "./components/NewProject.vue";
@@ -85,6 +86,12 @@ import { tabs } from "./state/workspace";
         :alias="overlay.dialog.alias"
         :folder="overlay.dialog.folder"
         :sources="overlay.dialog.sources"
+      />
+      <ConfirmBroadcast
+        v-else-if="overlay.dialog.type === 'confirmBroadcast'"
+        :script="overlay.dialog.script"
+        :hosts="overlay.dialog.hosts"
+        :confirm="overlay.dialog.confirm"
       />
       <CloseWindow
         v-else-if="overlay.dialog.type === 'closeWindow'"

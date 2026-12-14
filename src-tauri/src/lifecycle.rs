@@ -8,6 +8,7 @@ use std::sync::Arc;
 use ops_core::{
     Workspace,
     assistant::Assistant,
+    broadcast::Broadcasts,
     routines::{Observer, Outcome, Routine, Routines, Run},
     transfer::Transfers,
     tunnel::Tunnels,
@@ -87,6 +88,7 @@ pub fn window_closed(app: &AppHandle) {
     end_transfers(app);
     app.state::<Questions>().cancel_all();
     app.state::<Assistant>().forget_all();
+    app.state::<Broadcasts>().stop_all();
 }
 
 /// Stops copies without leaving half of a file anywhere.

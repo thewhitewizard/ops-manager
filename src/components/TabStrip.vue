@@ -19,6 +19,7 @@ const ICONS = {
   containerShell: "containers",
   tmuxWindow: "session",
   file: "file",
+  broadcast: "broadcast",
 } as const;
 
 const DRAG_THRESHOLD = 5;
@@ -29,13 +30,15 @@ const items = computed(() => {
   const seen = new Map<string, number>();
   return tabs.value.map((tab) => {
     const pane = paneOf(tab.activePane)!;
-    const key = `${pane.alias}/${pane.content.type}/${pane.title}`;
+    const place = pane.content.type === "broadcast" ? "" : pane.alias;
+    const key = `${place}/${pane.content.type}/${pane.title}`;
     const rank = (seen.get(key) ?? 0) + 1;
     seen.set(key, rank);
     return {
       tab,
       pane,
       label: rank > 1 ? `${pane.title} ${rank}` : pane.title,
+      hint: !place || pane.title === place ? pane.title : `${pane.title} on ${place}`,
       others: panesOf(tab.layout).length - 1,
     };
   });
@@ -84,14 +87,14 @@ function scroll(event: WheelEvent) {
 <template>
   <div v-if="items.length" ref="strip" class="strip" role="tablist" @wheel.passive="scroll">
     <div
-      v-for="{ tab, pane, label, others } in items"
+      v-for="{ tab, pane, label, hint, others } in items"
       :key="tab.id"
       class="tab"
       :class="[pane.status, { active: tab.id === activeTab?.id }]"
       role="tab"
       tabindex="0"
       :aria-selected="tab.id === activeTab?.id"
-      :title="pane.title === pane.alias ? pane.alias : `${pane.title} on ${pane.alias}`"
+      :title="hint"
       @pointerdown="press($event, tab)"
       @keydown.enter="activateTab(tab.id)"
       @mousedown.prevent

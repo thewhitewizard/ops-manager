@@ -5,10 +5,12 @@ import {
   activeTab,
   closePane,
   closeTab,
+  activeHost,
   activeStatus,
   cycleTabs,
   duplicateActive,
   moveTab,
+  openBroadcast,
   openFile,
   openHost,
   panes,
@@ -52,6 +54,16 @@ describe("workspace", () => {
     expect(tabs.value).toHaveLength(0);
     expect(panes.value).toHaveLength(0);
     expect(activeTab.value).toBeUndefined();
+  });
+
+  it("keeps a broadcast apart from hosts", () => {
+    openBroadcast("uptime");
+    setStatus(activePane.value!.id, "open");
+    expect([activeHost.value, activeStatus.value]).toEqual([undefined, "ended"]);
+    duplicateActive("row");
+    expect(panes.value).toHaveLength(1);
+    runScript("a", "ls", "here");
+    expect(titles()).toEqual([["", "a"]]);
   });
 
   it("wraps around and reorders tabs", () => {

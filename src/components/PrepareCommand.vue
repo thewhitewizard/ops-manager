@@ -5,17 +5,28 @@ import { lastValue, rememberValues, suggestValues } from "../state/commands";
 import { hostList } from "../state/hosts";
 import { overlay } from "../state/interface";
 import { newRoutine } from "../state/routines";
-import { acceptsScripts, activeHost, activePane, runScript, type Target } from "../state/workspace";
+import {
+  acceptsScripts,
+  activeHost,
+  activePane,
+  openBroadcast,
+  runScript,
+  type Target,
+} from "../state/workspace";
 import Dialog from "./Dialog.vue";
 import FormField from "./FormField.vue";
 
 const MAX_SUGGESTIONS = 8;
 
-const props = defineProps<{ command: ListedCommand; purpose: Target | "schedule" }>();
-const scheduling = props.purpose === "schedule";
-// Routines only run on hosts.
+const props = defineProps<{
+  command: ListedCommand;
+  purpose: Target | "schedule" | "broadcast";
+}>();
+const broadcasting = props.purpose === "broadcast";
+// Neither runs on this computer.
+const scheduling = props.purpose === "schedule" || broadcasting;
 const current = scheduling && !activeHost.value ? undefined : activePane.value;
-const alias = ref(current?.alias ?? hostList.hosts[0]?.alias ?? "");
+const alias = ref(current?.alias || hostList.hosts[0]?.alias || "");
 const values = reactive<Record<string, string>>({});
 const script = ref(props.command.script);
 
@@ -23,7 +34,8 @@ const complete = computed(
   () => alias.value && props.command.variables.every((name) => values[name]?.trim()),
 );
 const place = computed(() => {
-  if (scheduling || !current) return "";
+  if (broadcasting) return "You choose the hosts next. They all get the same values.";
+  if (scheduling || !current?.alias) return "";
   return props.purpose === "here" && acceptsScripts(current)
     ? `Runs in the active shell, on ${alias.value}.`
     : `Runs in a new shell, on ${alias.value}.`;
@@ -59,7 +71,9 @@ async function submit() {
   const rendered = await renderScript(alias.value, props.command.script, { ...values });
   rememberValues(alias.value, values);
   close();
-  if (props.purpose === "schedule") {
+  if (props.purpose === "broadcast") {
+    openBroadcast(rendered);
+  } else if (props.purpose === "schedule") {
     const routine = newRoutine({
       name: props.command.name,
       script: rendered,
@@ -74,7 +88,7 @@ async function submit() {
 
 <template>
   <Dialog :title="command.name" size="medium" @submit="submit" @close="close">
-    <FormField v-if="!current" label="Host">
+    <FormField v-if="!current?.alias && !broadcasting" label="Host">
       <select v-model="alias" class="field" aria-label="Host" @keydown.enter.prevent="submit">
         <option v-for="host in hostList.hosts" :key="host.alias">{{ host.alias }}</option>
         <option v-if="!scheduling">{{ THIS_COMPUTER }}</option>
@@ -108,7 +122,7 @@ async function submit() {
     <template #footer>
       <button type="button" class="button" @click="close">Cancel</button>
       <button type="submit" class="button primary" :disabled="!complete">
-        {{ purpose === "schedule" ? "Continue" : "Run" }}
+        {{ scheduling ? "Continue" : "Run" }}
       </button>
     </template>
   </Dialog>

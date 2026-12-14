@@ -19,7 +19,7 @@ type Action = () => void;
  * to the program running in the terminal.
  */
 const actions: Record<string, Action> = {
-  t: () => (activePane.value ? duplicateActive("tab") : openPalette()),
+  t: () => (activePane.value?.alias ? duplicateActive("tab") : openPalette()),
   p: openPalette,
   k: openCommands,
   d: () => duplicateActive("row"),

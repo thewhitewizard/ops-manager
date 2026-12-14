@@ -49,7 +49,7 @@ const title = computed(() => VIEWS.find(([view]) => view === preferences.panel)?
     <CommandList v-if="preferences.panel === 'commands'" />
     <RoutineList v-else-if="preferences.panel === 'routines'" />
     <TunnelList v-else-if="preferences.panel === 'tunnels'" />
-    <p v-else-if="!activePane" class="none">
+    <p v-else-if="!activePane?.alias" class="none">
       Open a shell to see the {{ preferences.panel }} of its host.
     </p>
     <p v-else-if="!activeHost" class="none">

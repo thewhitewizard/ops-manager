@@ -27,13 +27,13 @@ import WindowControls from "./WindowControls.vue";
     <IconButton
       icon="splitRight"
       :label="`Split right (${shortcutLabel('D')})`"
-      :disabled="!activePane"
+      :disabled="!activePane?.alias"
       @click="duplicateActive('row')"
     />
     <IconButton
       icon="splitDown"
       :label="`Split down (${shortcutLabel('E')})`"
-      :disabled="!activePane"
+      :disabled="!activePane?.alias"
       @click="duplicateActive('column')"
     />
     <IconButton

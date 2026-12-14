@@ -108,6 +108,26 @@ pub struct Client {
 }
 
 impl Client {
+    /// Answers that differ between hosts, to compare them.
+    fn describe(&self, command: &str) -> Option<Reply> {
+        let name = self.options.name.as_str();
+        let text = match (command.trim(), name) {
+            ("hostname", _) => format!("{name}\n"),
+            ("docker --version", "pi-garage") => {
+                return Some(Reply::Error {
+                    text: "bash: line 1: docker: command not found\n",
+                    status: 127,
+                });
+            }
+            ("docker --version", "bookshop-staging") => {
+                "Docker version 27.3.1, build ce12230\n".into()
+            }
+            ("docker --version", _) => "Docker version 28.5.1, build e180ab8\n".into(),
+            _ => return None,
+        };
+        Some(Reply::Text { text, status: 0 })
+    }
+
     fn ask_docker(&self, command: &str) -> Option<Reply> {
         let mut docker = self.docker.lock().unwrap_or_else(PoisonError::into_inner);
         docker.answer(command, self.options.docker_needs_sudo)
@@ -316,7 +336,8 @@ impl server::Handler for Client {
         session.channel_success(id)?;
         let command = String::from_utf8_lossy(command).into_owned();
         let answer = self
-            .ask_docker(&command)
+            .describe(&command)
+            .or_else(|| self.ask_docker(&command))
             .or_else(|| disk::answer(&command))
             .or_else(|| self.tell_folders(&command))
             .or_else(|| self.ask_tmux(&command));

@@ -145,6 +145,18 @@ pause the routine, as repeated failed logins can get a computer banned.
 Commands, favorite tunnels, routines and history are JSON files in the application data folder. They
 are read afresh each time, replaced atomically, and never overwritten when they cannot be read.
 
+### Broadcast
+
+The interface asks for one run per host, all under an identifier that stops them together. Hosts are
+independent, and each answer shows as it comes. `model/broadcast.ts` puts together those with the same
+status and the same output.
+
+- An output over 256 KiB loses its middle. It is never said to be the same as another: the part left
+  out may differ.
+- Stopping closes the channel. Without a terminal, a program is not told, and may run to its end.
+- A broadcast belongs to no host, so the alias of its pane is empty, until a question to the assistant
+  makes it about one.
+
 ### Assistant
 
 `Assistant` keeps one Claude Code process for each conversation and exchanges JSON lines with it. The

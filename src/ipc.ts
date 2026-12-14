@@ -251,6 +251,16 @@ export interface CommandOutcome {
   status: number | null;
 }
 
+/** What a command printed on one of the hosts of a broadcast. */
+export interface HostAnswer {
+  output: string;
+  /** Whether the middle of the output was left out. */
+  cut: boolean;
+  /** Null when the user stopped waiting for it. */
+  status: number | null;
+  seconds: number;
+}
+
 export function toCommandError(error: unknown): CommandError {
   if (typeof error === "object" && error && "message" in error) {
     return { cancelled: false, ...(error as { message: string }) };
@@ -559,6 +569,15 @@ export function askAssistant(
 /** Runs a command the user approved. */
 export function runSuggestion(alias: string, script: string): Promise<CommandOutcome> {
   return invoke("run_suggestion", { alias, script });
+}
+
+/** Runs a command on one host. `id`, shared by the hosts, stops them all. */
+export function broadcast(id: number, alias: string, script: string): Promise<HostAnswer> {
+  return invoke("broadcast", { id, alias, script });
+}
+
+export function stopBroadcast(id: number): Promise<void> {
+  return invoke("stop_broadcast", { id });
 }
 
 /** Interrupts the reply or the command in progress. */

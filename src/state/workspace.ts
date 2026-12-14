@@ -19,12 +19,20 @@ export interface FileContent {
   path: string;
 }
 
+/** A command to run on several hosts. */
+export interface BroadcastContent {
+  type: "broadcast";
+  /** What to start from. */
+  script: string;
+}
+
 export type PaneStatus = "connecting" | "open" | "ended";
 
 export interface Pane {
   id: number;
+  /** Empty for a broadcast, which is about no host in particular. */
   alias: string;
-  content: Program | FileContent;
+  content: Program | FileContent | BroadcastContent;
   /** Name of the container, the tmux window or the file, host name otherwise. */
   title: string;
   status: PaneStatus;
@@ -65,19 +73,23 @@ export const activePane = computed(() => {
   return tab && state.panes.get(tab.activePane);
 });
 
+/** Whether a pane shows a program, which keeps its connection open. */
+export function isTerminal({ content }: Pane): boolean {
+  return content.type !== "file" && content.type !== "broadcast";
+}
+
 /** The host of the active pane, or nothing when it is on this computer. */
 export const activeHost = computed(() => {
   const alias = activePane.value?.alias;
-  return alias === THIS_COMPUTER ? undefined : alias;
+  return alias === THIS_COMPUTER ? undefined : alias || undefined;
 });
 
-/** State of the connection of the active pane. A file does not keep it open. */
+/** State of the connection of the active pane. */
 export const activeStatus = computed<PaneStatus | undefined>(() => {
   const pane = activePane.value;
-  if (pane?.content.type !== "file") return pane?.status;
+  if (!pane || isTerminal(pane)) return pane?.status;
   const connected = panes.value.some(
-    ({ alias, content, status }) =>
-      alias === pane.alias && content.type !== "file" && status === "open",
+    (other) => other.alias === pane.alias && isTerminal(other) && other.status === "open",
   );
   return connected ? "open" : "ended";
 });
@@ -124,6 +136,11 @@ export function openFile(alias: string, path: string, placement?: Placement) {
   else open({ alias, title: baseName(path), content: { type: "file", path } }, placement ?? "tab");
 }
 
+/** Opens a tab to run a command on several hosts. */
+export function openBroadcast(script = "") {
+  open({ alias: "", title: "Broadcast", content: { type: "broadcast", script } }, "tab");
+}
+
 function goTo({ id }: Pane) {
   const tab = state.tabs.find(({ layout }) => panesOf(layout).includes(id))!;
   state.activeTab = tab.id;
@@ -152,7 +169,7 @@ export function takeScripts(pane: number): string[] {
 
 /** Opens another shell on the host of the active pane. */
 export function duplicateActive(placement: Placement) {
-  if (activePane.value) openHost(activePane.value.alias, placement);
+  if (activePane.value?.alias) openHost(activePane.value.alias, placement);
 }
 
 function open(
@@ -177,6 +194,12 @@ function open(
 export function setStatus(pane: number, status: PaneStatus) {
   const target = state.panes.get(pane);
   if (target) target.status = status;
+}
+
+/** Makes a broadcast about one of its hosts, as the assistant is. */
+export function setHost(pane: number, alias: string) {
+  const target = state.panes.get(pane);
+  if (target) target.alias = alias;
 }
 
 export function setShell(pane: number, shell: number | null) {

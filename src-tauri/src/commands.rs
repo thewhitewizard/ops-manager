@@ -5,6 +5,7 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc};
 use ops_core::{
     Error, Program, ShellId, Workspace,
     assistant::{Assistant, Outcome},
+    broadcast::{Answer, BroadcastId, Broadcasts},
     claude::{Launch, Started},
     commands::{CommandId, Commands, SavedCommand},
     disk::Disk,
@@ -526,6 +527,23 @@ pub async fn run_suggestion(
     script: String,
 ) -> Result<Outcome> {
     Ok(assistant.run(&workspace, &alias, &script).await?)
+}
+
+/// Runs a command on one of the hosts of a broadcast.
+#[tauri::command]
+pub async fn broadcast(
+    broadcasts: State<'_, Broadcasts>,
+    workspace: State<'_, Arc<Workspace>>,
+    id: BroadcastId,
+    alias: String,
+    script: String,
+) -> Result<Answer> {
+    Ok(broadcasts.run(&workspace, id, &alias, &script).await?)
+}
+
+#[tauri::command]
+pub fn stop_broadcast(broadcasts: State<Broadcasts>, id: BroadcastId) {
+    broadcasts.stop(id);
 }
 
 #[tauri::command]

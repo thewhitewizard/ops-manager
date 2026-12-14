@@ -5,7 +5,7 @@
 //! [`Assistant::run`] and decides what to send back.
 
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::HashMap,
     env,
     path::PathBuf,
     process::Stdio,
@@ -26,7 +26,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{Attendance, Error, Result, Workspace};
+use crate::{Attendance, Error, Result, Workspace, excerpt::Excerpt};
 
 /// What is kept of a long output: its start, and more of its end.
 const HEAD_BYTES: usize = 8 * 1024;
@@ -69,7 +69,7 @@ impl Assistant {
     pub async fn run(&self, workspace: &Workspace, alias: &str, script: &str) -> Result<Outcome> {
         let stopped = CancellationToken::new();
         lock(&self.commands).insert(alias.to_owned(), stopped.clone());
-        let mut excerpt = Excerpt::default();
+        let mut excerpt = Excerpt::new(HEAD_BYTES, TAIL_BYTES);
         let run = workspace.run(alias, script, Attendance::Attended, |bytes| {
             excerpt.push(bytes);
         });
@@ -330,76 +330,6 @@ fn find_claude() -> Option<PathBuf> {
         .find(|file| file.is_file())
 }
 
-/// Keeps the start and the end of an output, whatever its size.
-#[derive(Default)]
-struct Excerpt {
-    head: Vec<u8>,
-    tail: VecDeque<u8>,
-    dropped: usize,
-}
-
-impl Excerpt {
-    fn push(&mut self, bytes: &[u8]) {
-        let room = HEAD_BYTES.saturating_sub(self.head.len()).min(bytes.len());
-        let (head, tail) = bytes.split_at(room);
-        self.head.extend_from_slice(head);
-        self.tail.extend(tail);
-        let excess = self.tail.len().saturating_sub(TAIL_BYTES);
-        self.tail.drain(..excess);
-        self.dropped += excess;
-    }
-
-    fn finish(self) -> String {
-        let tail = Vec::from(self.tail);
-        if self.dropped == 0 {
-            return plain(&[self.head, tail].concat()).trim_end().to_owned();
-        }
-        let (head, tail) = (plain(&self.head), plain(&tail));
-        format!(
-            "{head}\n[{} bytes left out]\n{}",
-            self.dropped,
-            tail.trim_end()
-        )
-    }
-}
-
-/// Text without terminal sequences, nor characters that do not show: the user
-/// has to see everything that is sent.
-fn plain(bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
-    let mut clean = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\x1b' => match chars.next() {
-                Some('[') => {
-                    chars.find(|c| ('@'..='~').contains(c));
-                }
-                Some(']') => {
-                    while let Some(c) = chars.next() {
-                        if c == '\x07' || (c == '\x1b' && chars.next_if_eq(&'\\').is_some()) {
-                            break;
-                        }
-                    }
-                }
-                _ => {}
-            },
-            // Progress bars draw over the same line.
-            '\r' => clean.push('\n'),
-            '\n' | '\t' => clean.push(c),
-            c if c.is_control() || is_invisible(c) => {}
-            c => clean.push(c),
-        }
-    }
-    clean
-}
-
-fn is_invisible(c: char) -> bool {
-    matches!(c,
-        '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}'
-        | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
-}
-
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -511,32 +441,5 @@ mod tests {
     #[test]
     fn instructions_hold_on_one_line() {
         assert!(!instructions("web").contains(['\n', '\r']));
-    }
-
-    #[test]
-    fn output_is_cut_in_the_middle() {
-        let mut excerpt = Excerpt::default();
-        excerpt.push(b"start ");
-        for _ in 0..10 {
-            excerpt.push(&[b'x'; 10_000]);
-        }
-        excerpt.push(b" end");
-        let output = excerpt.finish();
-        assert!(output.starts_with("start x") && output.ends_with("x end"));
-        assert!(output.contains("bytes left out"));
-        assert!(output.len() < HEAD_BYTES + TAIL_BYTES + 100);
-    }
-
-    #[test]
-    fn output_shows_everything_it_holds() {
-        for (raw, expected) in [
-            ("\x1b[32m200\x1b[0m GET\r\n", "200 GET\n"),
-            ("\x1b]0;title\x07a\x1b]8;;x\x1b\\b", "ab"),
-            ("10%\r20%", "10%\n20%"),
-            ("a\u{200b}b\u{202e}c\u{e0041}\0", "abc"),
-            ("é\tà", "é\tà"),
-        ] {
-            assert_eq!(plain(raw.as_bytes()), expected);
-        }
     }
 }

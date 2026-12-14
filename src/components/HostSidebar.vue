@@ -4,8 +4,9 @@ import { isMac } from "../shortcuts";
 import { hostList, matchComputer, matchHosts, type Destination } from "../state/hosts";
 import { openMenu } from "../state/interface";
 import { preferences } from "../state/preferences";
-import { activePane, openHost, panes } from "../state/workspace";
+import { activePane, isTerminal, openBroadcast, openHost, panes } from "../state/workspace";
 import AppLogo from "./AppLogo.vue";
+import IconButton from "./IconButton.vue";
 import ResizeHandle from "./ResizeHandle.vue";
 
 const query = ref("");
@@ -16,7 +17,7 @@ const groups = computed(() => [here.value, hosts.value].filter(({ length }) => l
 const openShells = computed(() => {
   const counts = new Map<string, number>();
   for (const pane of panes.value) {
-    if (pane.status !== "open" || pane.content.type === "file") continue;
+    if (pane.status !== "open" || !isTerminal(pane)) continue;
     counts.set(pane.alias, (counts.get(pane.alias) ?? 0) + 1);
   }
   return counts;
@@ -49,6 +50,13 @@ function moveSelection(event: KeyboardEvent) {
     <header data-tauri-drag-region :class="{ mac: isMac }">
       <AppLogo v-if="!isMac" />
       <h1 data-tauri-drag-region>Hosts</h1>
+      <IconButton
+        v-if="hostList.hosts.length"
+        icon="broadcast"
+        label="Run on several hosts"
+        small
+        @click="openBroadcast()"
+      />
     </header>
     <div class="filter">
       <input
@@ -115,7 +123,7 @@ header {
   flex: none;
   gap: 9px;
   height: var(--bar-height);
-  padding: 0 14px;
+  padding: 0 10px 0 14px;
 }
 
 /* Room for the window buttons macOS draws over the page. */
@@ -124,6 +132,7 @@ header.mac {
 }
 
 h1 {
+  flex: 1;
   font-weight: 600;
 }
 

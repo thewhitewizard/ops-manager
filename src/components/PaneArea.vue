@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { measure, type Divider, type Rect } from "../model/layout";
 import { activeTab, paneOf, resize, type Tab } from "../state/workspace";
+import BroadcastPane from "./BroadcastPane.vue";
 import FilePane from "./FilePane.vue";
 import TerminalPane from "./TerminalPane.vue";
 
@@ -71,6 +72,15 @@ function drag(event: PointerEvent, { split, axis, area: shared }: Divider) {
         :style="style"
         :pane="pane"
         :file="pane.content"
+        :active="visible && pane.id === tab.activePane"
+        :titled="tiles.length > 1"
+      />
+      <BroadcastPane
+        v-else-if="pane.content.type === 'broadcast'"
+        class="tile"
+        :style="style"
+        :pane="pane"
+        :content="pane.content"
         :active="visible && pane.id === tab.activePane"
         :titled="tiles.length > 1"
       />

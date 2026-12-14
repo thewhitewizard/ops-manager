@@ -16,7 +16,7 @@ export interface MenuItem {
 export type Dialog =
   | { type: "editCommand"; command: SavedCommand }
   /** Asks for what a command needs before running or scheduling it. */
-  | { type: "prepareCommand"; command: ListedCommand; purpose: Target | "schedule" }
+  | { type: "prepareCommand"; command: ListedCommand; purpose: Target | "schedule" | "broadcast" }
   | { type: "editRoutine"; routine: Routine }
   | { type: "results"; routine: number }
   /** Creates a session too, unless one is given. */
@@ -33,6 +33,7 @@ export type Dialog =
       confirm: () => void;
     }
   | { type: "sendFiles"; alias: string; folder: string; sources: string[] }
+  | { type: "confirmBroadcast"; script: string; hosts: string[]; confirm: () => void }
   | { type: "closeWindow"; alias: string; window: TmuxWindow };
 
 /** Transient interface state: what is open on top of the workspace. */

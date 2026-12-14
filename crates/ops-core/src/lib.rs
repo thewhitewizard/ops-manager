@@ -14,6 +14,7 @@ mod connection;
 pub mod disk;
 pub mod docker;
 mod error;
+pub mod favorites;
 mod host_keys;
 pub mod project;
 mod prompt;

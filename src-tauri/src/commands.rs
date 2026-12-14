@@ -9,6 +9,7 @@ use ops_core::{
     commands::{CommandId, Commands, SavedCommand},
     disk::Disk,
     docker::{Action, Container, ContainerId, DockerUsage},
+    favorites::{Favorite, Favorites},
     project::{NewProject, Project},
     routines::{Routine, RoutineId, Routines, Run, Status},
     script,
@@ -183,6 +184,27 @@ pub async fn open_tunnel(
 pub async fn close_tunnel(tunnels: State<'_, Tunnels>, id: TunnelId) -> Result<()> {
     tunnels.close(id);
     Ok(())
+}
+
+#[tauri::command]
+pub fn list_favorites(favorites: State<Favorites>) -> Result<Vec<Favorite>> {
+    Ok(favorites.list()?)
+}
+
+#[tauri::command]
+pub fn save_favorite(favorites: State<Favorites>, favorite: Favorite) -> Result<()> {
+    Ok(favorites.save(favorite)?)
+}
+
+#[tauri::command]
+pub fn delete_favorite(favorites: State<Favorites>, alias: String, target: Target) -> Result<()> {
+    Ok(favorites.delete(&alias, &target)?)
+}
+
+/// Milliseconds the host takes to answer.
+#[tauri::command]
+pub async fn ping_host(workspace: State<'_, Arc<Workspace>>, alias: String) -> Result<f64> {
+    Ok(workspace.ping(&alias).await?.as_secs_f64() * 1000.0)
 }
 
 #[tauri::command]

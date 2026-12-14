@@ -3,7 +3,7 @@ use std::{
     io::{self, ErrorKind},
     pin::Pin,
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use russh::{
@@ -137,6 +137,19 @@ impl Connection {
 
     pub fn is_closed(&self) -> bool {
         self.handle.is_closed()
+    }
+
+    /// Time the host takes to answer.
+    pub async fn ping(&self) -> Result<Duration> {
+        let start = Instant::now();
+        timeout(CONNECT_TIMEOUT, self.handle.send_ping())
+            .await
+            .map_err(|_| Error::Timeout)??;
+        // A connection that ends resolves the ping too.
+        if self.is_closed() {
+            return Err(Error::Interrupted);
+        }
+        Ok(start.elapsed())
     }
 
     /// Resolves once the connection is over: a request sent while it ends may

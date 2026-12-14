@@ -5,6 +5,7 @@ use std::{
         Arc, Mutex, MutexGuard, PoisonError, Weak,
         atomic::{AtomicU32, Ordering},
     },
+    time::Duration,
 };
 
 use crate::{
@@ -143,6 +144,11 @@ impl Workspace {
             .run(script, |_, bytes| output(bytes))
             .await?
             .ok_or(Error::Interrupted)
+    }
+
+    /// Measures how long a host takes to answer, over the existing connection.
+    pub async fn ping(&self, alias: &str) -> Result<Duration> {
+        self.connected(alias).await?.connection.ping().await
     }
 
     /// Lists containers over the existing connection; never opens one.

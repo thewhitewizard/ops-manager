@@ -120,6 +120,7 @@ async fn a_dropped_connection_can_be_reopened() {
 async fn reads_docker_through_sudo() {
     let bench = Bench::new(trusting()).await;
     let _shell = bench.open("web").await.unwrap();
+    assert!(bench.workspace.ping("web").await.unwrap() < PATIENCE);
     let containers = bench.workspace.containers("web").await.unwrap();
     assert!(containers.iter().any(|c| c.project == "bookshop"));
 

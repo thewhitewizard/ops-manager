@@ -7,8 +7,8 @@ mod questions;
 use std::{error::Error, path::PathBuf, sync::Arc};
 
 use ops_core::{
-    HostKeyStore, Workspace, assistant::Assistant, commands::Commands, routines::Routines,
-    tunnel::Tunnels,
+    HostKeyStore, Workspace, assistant::Assistant, commands::Commands, favorites::Favorites,
+    routines::Routines, tunnel::Tunnels,
 };
 use tauri::{App, Manager, RunEvent, WindowEvent};
 use tracing_subscriber::EnvFilter;
@@ -57,6 +57,10 @@ fn main() {
             commands::list_tunnels,
             commands::open_tunnel,
             commands::close_tunnel,
+            commands::list_favorites,
+            commands::save_favorite,
+            commands::delete_favorite,
+            commands::ping_host,
             commands::list_disks,
             commands::list_windows,
             commands::create_window,
@@ -127,6 +131,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
     app.manage(workspace);
     app.manage(Assistant::default());
     app.manage(Commands::new(&data));
+    app.manage(Favorites::new(&data));
     app.manage(routines.clone());
     lifecycle::create_tray(app)?;
     tauri::async_runtime::spawn(routines.follow_schedules());

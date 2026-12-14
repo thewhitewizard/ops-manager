@@ -96,6 +96,7 @@ impl Bench {
             shell: ShellMode::Scripted,
             docker_needs_sudo: true,
             tmux: true,
+            max_sessions: 10,
         };
         let server = DemoHost::start(options, 0).await.unwrap();
         let config = format!(

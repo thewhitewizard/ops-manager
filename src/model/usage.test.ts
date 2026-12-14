@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { HostUsage } from "../ipc";
-import { busyShare, describeTaken, takenShare } from "./usage";
+import { afterFailure, afterReading, busyShare, describeTaken, takenShare } from "./usage";
 
 const GB = 1024 ** 3;
 const space = (size: number, available: number) => ({ size: size * GB, available: available * GB });
@@ -18,6 +18,17 @@ it("compares two readings of the processor", () => {
   expect(busyShare(reading(100, 1000), reading(100, 1000))).toBeUndefined();
   // The host restarted in between.
   expect(busyShare(reading(100, 1000), reading(5, 1200))).toBeUndefined();
+});
+
+it("keeps the figures when a reading fails, until they are too old", () => {
+  const first = afterReading({ readAt: 0 }, reading(100, 1000), 100_000);
+  expect(first.processor).toBeUndefined();
+  const second = afterReading(first, reading(150, 1200), 105_000);
+  expect(second.processor).toBe(0.25);
+  expect(afterFailure(second, 110_000)).toEqual(second);
+  expect(afterFailure(second, 165_000).last).toBeUndefined();
+  // What happened since is not "now" any more.
+  expect(afterReading(second, reading(900, 9000), 200_000).processor).toBeUndefined();
 });
 
 it("describes memory", () => {

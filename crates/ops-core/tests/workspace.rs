@@ -41,6 +41,20 @@ async fn shells_echo_resize_and_exit() {
 }
 
 #[tokio::test]
+async fn waits_for_room_when_the_host_limits_sessions() {
+    let bench = Bench::new(trusting()).await;
+    // Ten at most: these leave room for a single command at a time.
+    let mut shells = Vec::new();
+    for _ in 0..9 {
+        shells.push(bench.open("web").await.unwrap());
+    }
+    let read = || bench.workspace.usage("web");
+    let (a, b, c, d) = tokio::join!(read(), read(), read(), bench.workspace.disks("web"));
+    assert!([a, b, c].into_iter().all(|usage| usage.unwrap().is_some()));
+    d.unwrap();
+}
+
+#[tokio::test]
 async fn no_key_is_lost_while_resizing() {
     let bench = Bench::new(trusting()).await;
     let (id, mut events) = bench.open("web").await.unwrap();

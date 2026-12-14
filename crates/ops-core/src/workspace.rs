@@ -214,7 +214,12 @@ impl Workspace {
     /// or returns `None` when it does not run Linux.
     pub async fn usage(&self, alias: &str) -> Result<Option<Usage>> {
         let link = self.connected(alias).await?;
-        Ok(usage::read(&link.connection.exec(usage::READ).await?))
+        let output = link.connection.exec(usage::READ).await?;
+        // A command cut short says nothing about the system.
+        if output.status.is_none() {
+            return Err(Error::Interrupted);
+        }
+        Ok(usage::read(&output))
     }
 
     /// Asks Docker what it stores, over the existing connection. This makes

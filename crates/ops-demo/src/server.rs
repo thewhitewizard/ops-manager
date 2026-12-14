@@ -29,6 +29,7 @@ use crate::{
     usage,
 };
 
+const PROGRAM_TIME: Duration = Duration::from_millis(150);
 const FLOOD_CHUNKS: usize = 256;
 const FLOOD_CHUNK: usize = 32 * 1024;
 
@@ -57,6 +58,8 @@ impl server::Server for Server {
             docker: self.docker.clone(),
             tmux: self.tmux.clone(),
             channels: HashMap::new(),
+            rooms: HashMap::new(),
+            room: Room::default(),
             terminals: HashMap::new(),
             folders: Arc::default(),
             opened: 0,
@@ -92,6 +95,9 @@ impl Drop for Presence {
     }
 }
 
+/// Counts the sessions of a connection: one copy for each.
+type Room = Arc<()>;
+
 #[derive(Default)]
 struct Terminal {
     size: (u32, u32),
@@ -103,6 +109,9 @@ pub struct Client {
     docker: Arc<Mutex<Docker>>,
     tmux: Arc<Mutex<Tmux>>,
     channels: HashMap<ChannelId, Channel<Msg>>,
+    /// Held for each of them, then by what runs there until it ends.
+    rooms: HashMap<ChannelId, Room>,
+    room: Room,
     terminals: HashMap<ChannelId, Terminal>,
     folders: Folders,
     opened: u32,
@@ -177,6 +186,7 @@ impl Client {
         let Some(channel) = self.channels.remove(&id) else {
             return;
         };
+        let room = self.rooms.remove(&id);
         let presence = self.appear();
         let (resized, resizes) = mpsc::unbounded_channel();
         let terminal = self.terminals.entry(id).or_default();
@@ -191,14 +201,18 @@ impl Client {
                 let file = std::env::temp_dir().join(name_on_disk);
                 presence.go(Place::In(file.clone()));
                 tokio::spawn(async move {
-                    let _presence = presence;
+                    let _held = (presence, room);
                     if let Err(error) = pty::run(channel, name, &file, size, resizes).await {
                         eprintln!("demo shell stopped: {error}");
                     }
                 });
             }
             ShellMode::Scripted => {
-                tokio::spawn(scripted(channel, session.handle(), size, resizes, presence));
+                let shell = scripted(channel, session.handle(), size, resizes, presence);
+                tokio::spawn(async move {
+                    let _room = room;
+                    shell.await;
+                });
             }
         }
     }
@@ -235,6 +249,11 @@ impl server::Handler for Client {
         reply: ChannelOpenHandle,
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if Arc::strong_count(&self.room) > self.options.max_sessions {
+            reply.reject(ChannelOpenFailure::ConnectFailed).await;
+            return Ok(());
+        }
+        self.rooms.insert(channel.id(), self.room.clone());
         self.channels.insert(channel.id(), channel);
         reply.accept().await;
         Ok(())
@@ -315,6 +334,7 @@ impl server::Handler for Client {
         name: &str,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        self.rooms.remove(&id);
         match self.channels.remove(&id) {
             Some(channel) if name == "sftp" => {
                 session.channel_success(id)?;
@@ -347,7 +367,9 @@ impl server::Handler for Client {
             && matches!(self.options.shell, ShellMode::Local)
             && let Some(channel) = self.channels.remove(&id)
         {
+            let room = self.rooms.remove(&id);
             tokio::spawn(async move {
+                let _room = room;
                 if let Err(error) = pty::exec(channel, &command).await {
                     eprintln!("demo command stopped: {error}");
                 }
@@ -365,8 +387,14 @@ impl server::Handler for Client {
         } else if let Some(channel) = self.channels.remove(&id) {
             // Only terminals count, not commands.
             let presence = self.terminals.contains_key(&id).then(|| self.appear());
+            let room = self.rooms.remove(&id);
+            let local = matches!(self.options.shell, ShellMode::Local);
             tokio::spawn(async move {
-                let _presence = presence;
+                let _held = (presence, room);
+                // Starting a program takes a moment on a real host.
+                if local {
+                    tokio::time::sleep(PROGRAM_TIME).await;
+                }
                 respond(channel, reply).await;
             });
         }

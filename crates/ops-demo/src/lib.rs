@@ -45,6 +45,8 @@ pub struct Options {
     pub docker_needs_sudo: bool,
     /// Whether tmux is installed.
     pub tmux: bool,
+    /// How many sessions may run at once on a connection, as `MaxSessions`.
+    pub max_sessions: usize,
 }
 
 /// A running server, stopped when dropped.

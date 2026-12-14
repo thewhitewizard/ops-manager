@@ -27,6 +27,9 @@ use crate::{
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(12);
 const EXEC_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long to wait for another session to end, and between two attempts.
+const ROOM_TIMEOUT: Duration = Duration::from_secs(4);
+const ROOM_DELAY: Duration = Duration::from_millis(150);
 const MISSED_KEEPALIVES: usize = 3;
 
 /// The channels of a connection are read in turn, whether or not their data is
@@ -161,8 +164,19 @@ impl Connection {
         }
     }
 
+    /// Servers limit how many sessions run at once on a connection
+    /// (`MaxSessions`). Most of ours are short: when there is no room, waits
+    /// for one to end.
     pub async fn open_channel(&self) -> Result<Channel<Msg>> {
-        Ok(self.handle.channel_open_session().await?)
+        let start = Instant::now();
+        loop {
+            match self.handle.channel_open_session().await {
+                Err(russh::Error::ChannelOpenFailure(_)) if start.elapsed() < ROOM_TIMEOUT => {
+                    tokio::time::sleep(ROOM_DELAY).await;
+                }
+                answer => return Ok(answer?),
+            }
+        }
     }
 
     /// Connects to an address the host can reach.

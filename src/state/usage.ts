@@ -1,23 +1,18 @@
 import { reactive } from "vue";
-import { readUsage, type HostUsage } from "../ipc";
-import { busyShare } from "../model/usage";
+import { readUsage } from "../ipc";
+import { withRetry } from "../model/retry";
+import { afterFailure, afterReading, type Known } from "../model/usage";
 
 /** The processor needs two readings: the second one comes soon. */
 const SECOND_MS = 1000;
-/** An average over more than this says nothing about now. */
-const MAX_GAP_MS = 20_000;
-/** When a host does not run Linux, or did not answer. */
+/** Before asking again a host that does not run Linux. */
 const PAUSE_MS = 60_000;
 
-interface Known {
-  last?: HostUsage;
-  /** From 0 to 1, once it was measured. */
-  processor?: number;
-  readAt: number;
+interface Watched extends Known {
   due: number;
 }
 
-const usages = reactive(new Map<string, Known>());
+const usages = reactive(new Map<string, Watched>());
 
 export function usageOf(alias: string): Known | undefined {
   return usages.get(alias);
@@ -29,16 +24,13 @@ export async function refreshUsage(alias: string) {
   const known = usages.get(alias)!;
   if (Date.now() < known.due) return;
   known.due = Infinity;
-  const usage = await readUsage(alias).catch(() => undefined);
+  const usage = await withRetry(() => readUsage(alias)).catch(() => undefined);
   const now = Date.now();
-  // Former figures would pass for the current ones.
-  if (!usage) {
-    Object.assign(known, { last: undefined, processor: undefined });
-    known.due = usage === null ? now + PAUSE_MS : 0;
-    return;
+  if (usage) {
+    Object.assign(known, afterReading(known, usage, now));
+    if (known.processor === undefined) setTimeout(() => void refreshUsage(alias), SECOND_MS);
+  } else {
+    Object.assign(known, afterFailure(known, now));
   }
-  const recent = known.last && now - known.readAt < MAX_GAP_MS;
-  known.processor = recent ? busyShare(known.last!, usage) : undefined;
-  Object.assign(known, { last: usage, readAt: now, due: 0 });
-  if (!recent) setTimeout(() => void refreshUsage(alias), SECOND_MS);
+  known.due = usage === null && !known.last ? now + PAUSE_MS : 0;
 }

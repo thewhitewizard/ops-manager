@@ -22,6 +22,10 @@ delivers output through the `Screen` trait. The desktop shell implements both.
 
 CPU and memory come from `/proc`, in one command every 5 seconds. The counters of the processor start
 with the host, so `state/usage.ts` compares two readings, and drops the former one when it is too old.
+Figures stay for a minute when a reading fails.
+
+Servers limit how many sessions run at once on a connection (`MaxSessions`, 10 by default, less on
+hardened ones). Shells hold theirs, so commands refused for lack of room try again for 4 seconds.
 
 Disk space comes from `df`, without the `overlay` mounts: there is one for each container and they all
 report the disk below. What Docker stores comes from `docker system df`, asked every 15 minutes at

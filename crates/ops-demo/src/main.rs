@@ -30,6 +30,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             shell: ShellMode::Local,
             docker_needs_sudo: true,
             tmux: name != "atlas",
+            // Some servers are stricter than the usual 10.
+            max_sessions: if name == "bookshop-staging" { 2 } else { 10 },
         };
         let host = DemoHost::start(options, port).await?;
         config.push_str(&format!(

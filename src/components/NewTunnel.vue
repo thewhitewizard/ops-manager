@@ -4,14 +4,14 @@ import { toCommandError } from "../ipc";
 import { hostList } from "../state/hosts";
 import { overlay } from "../state/interface";
 import { startTunnel } from "../state/tunnels";
-import { activePane } from "../state/workspace";
+import { activeHost } from "../state/workspace";
 import Dialog from "./Dialog.vue";
 import FormField from "./FormField.vue";
 
 const MAX_PORT = 65535;
 
 const form = reactive({
-  alias: activePane.value?.alias ?? hostList.hosts[0]?.alias ?? "",
+  alias: activeHost.value ?? hostList.hosts[0]?.alias ?? "",
   port: "",
   address: "",
 });

@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
-import { renderScript, type ListedCommand } from "../ipc";
+import { renderScript, THIS_COMPUTER, type ListedCommand } from "../ipc";
 import { lastValue, rememberValues, suggestValues } from "../state/commands";
 import { hostList } from "../state/hosts";
 import { overlay } from "../state/interface";
 import { newRoutine } from "../state/routines";
-import { acceptsScripts, activePane, runScript, type Target } from "../state/workspace";
+import { acceptsScripts, activeHost, activePane, runScript, type Target } from "../state/workspace";
 import Dialog from "./Dialog.vue";
 import FormField from "./FormField.vue";
 
 const MAX_SUGGESTIONS = 8;
 
 const props = defineProps<{ command: ListedCommand; purpose: Target | "schedule" }>();
-const current = activePane.value;
+const scheduling = props.purpose === "schedule";
+// Routines only run on hosts.
+const current = scheduling && !activeHost.value ? undefined : activePane.value;
 const alias = ref(current?.alias ?? hostList.hosts[0]?.alias ?? "");
 const values = reactive<Record<string, string>>({});
 const script = ref(props.command.script);
@@ -21,7 +23,7 @@ const complete = computed(
   () => alias.value && props.command.variables.every((name) => values[name]?.trim()),
 );
 const place = computed(() => {
-  if (props.purpose === "schedule" || !current) return "";
+  if (scheduling || !current) return "";
   return props.purpose === "here" && acceptsScripts(current)
     ? `Runs in the active shell, on ${alias.value}.`
     : `Runs in a new shell, on ${alias.value}.`;
@@ -35,10 +37,14 @@ watch(
   { immediate: true },
 );
 watch(
-  values,
+  [values, alias],
   async () => {
     const filled = Object.entries(values).filter(([, value]) => value.trim());
-    script.value = await renderScript(props.command.script, Object.fromEntries(filled));
+    script.value = await renderScript(
+      alias.value,
+      props.command.script,
+      Object.fromEntries(filled),
+    );
   },
   { immediate: true },
 );
@@ -50,7 +56,7 @@ function close() {
 async function submit() {
   if (!complete.value) return;
   // The preview may be a keystroke late.
-  const rendered = await renderScript(props.command.script, { ...values });
+  const rendered = await renderScript(alias.value, props.command.script, { ...values });
   rememberValues(alias.value, values);
   close();
   if (props.purpose === "schedule") {
@@ -71,6 +77,7 @@ async function submit() {
     <FormField v-if="!current" label="Host">
       <select v-model="alias" class="field" aria-label="Host" @keydown.enter.prevent="submit">
         <option v-for="host in hostList.hosts" :key="host.alias">{{ host.alias }}</option>
+        <option v-if="!scheduling">{{ THIS_COMPUTER }}</option>
       </select>
     </FormField>
     <FormField v-for="(name, index) in command.variables" :key="name" :label="name">

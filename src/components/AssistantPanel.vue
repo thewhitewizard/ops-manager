@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { conversationOf, newConversation, sendDraft, stop } from "../state/assistant";
 import { preferences } from "../state/preferences";
-import { activePane } from "../state/workspace";
+import { activeHost, activePane } from "../state/workspace";
 import AssistantReply from "./AssistantReply.vue";
 import IconButton from "./IconButton.vue";
 import ResizeHandle from "./ResizeHandle.vue";
@@ -11,7 +11,7 @@ import SuggestedCommand from "./SuggestedCommand.vue";
 /** How far from the end still counts as reading the end, in pixels. */
 const NEAR_END = 60;
 
-const alias = computed(() => activePane.value?.alias ?? "");
+const alias = computed(() => activeHost.value ?? "");
 const connected = computed(() => activePane.value?.status === "open");
 const conversation = computed(() => conversationOf(alias.value));
 const busy = computed(() => conversation.value.activity !== "none");
@@ -79,7 +79,7 @@ function restart() {
       />
     </header>
 
-    <p v-if="!alias" class="note">Open a shell to ask about its host.</p>
+    <p v-if="!alias" class="note">Open a shell on a host to ask about it.</p>
     <template v-else>
       <div ref="history" class="history">
         <div v-if="!conversation.entries.length" class="note">

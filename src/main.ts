@@ -5,13 +5,14 @@ import { createApp } from "vue";
 import App from "./App.vue";
 import { installShortcuts } from "./shortcuts";
 import { refreshCommands } from "./state/commands";
-import { refreshHosts } from "./state/hosts";
+import { loadComputer, refreshHosts } from "./state/hosts";
 import { listenForQuestions } from "./state/questions";
 import { followRoutines } from "./state/routines";
 import { FONT_NAME } from "./terminal/theme";
 
 installShortcuts();
 void listenForQuestions();
+void loadComputer();
 void refreshHosts();
 void refreshCommands();
 void followRoutines();

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import type { Exit } from "../ipc";
+import { THIS_COMPUTER, type Exit } from "../ipc";
+import { computer } from "../state/hosts";
 import { covered, overlay } from "../state/interface";
 import { preferences } from "../state/preferences";
 import {
@@ -28,6 +29,8 @@ const reconnectButton = ref<HTMLButtonElement>();
 /** Why the shell is gone, when the pane stays open to say it. */
 const notice = ref("");
 
+const local = props.pane.alias === THIS_COMPUTER;
+
 const session = new TerminalSession(
   props.pane.alias,
   props.pane.program,
@@ -37,6 +40,7 @@ const session = new TerminalSession(
     failed: (error) => (error.cancelled ? closePane(props.pane.id) : end(error.message)),
   },
   preferences.fontSize,
+  local ? computer.windowsBuild : null,
 );
 
 function exited(exit: Exit) {
@@ -146,12 +150,12 @@ watch(
     <div ref="screen" class="screen" @contextmenu.prevent="session.copyOrPaste()" />
     <FindBar v-if="overlay.searchingPane === pane.id" :session="session" />
     <p v-if="pane.status === 'connecting'" class="connecting" role="status">
-      Connecting to {{ pane.alias }}…
+      {{ local ? `Starting ${computer.shell}…` : `Connecting to ${pane.alias}…` }}
     </p>
     <div v-if="notice" class="notice" role="alert">
       <span class="reason">{{ notice }}</span>
       <button ref="reconnectButton" type="button" class="button" @click="reconnect">
-        {{ pane.program.type === "loginShell" ? "Reconnect" : "Run again" }}
+        {{ pane.program.type === "loginShell" && !local ? "Reconnect" : "Run again" }}
       </button>
     </div>
   </section>
@@ -161,7 +165,7 @@ watch(
 .pane {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: clip;
   background: var(--surface-terminal);
 }
 

@@ -1,5 +1,5 @@
 import { computed, reactive } from "vue";
-import type { Container, Program, WindowRef } from "../ipc";
+import { THIS_COMPUTER, type Container, type Program, type WindowRef } from "../ipc";
 import {
   neighbour,
   panesOf,
@@ -52,6 +52,12 @@ export const activeTab = computed(() => state.tabs.find((tab) => tab.id === stat
 export const activePane = computed(() => {
   const tab = activeTab.value;
   return tab && state.panes.get(tab.activePane);
+});
+
+/** The host of the active pane, or nothing when it is on this computer. */
+export const activeHost = computed(() => {
+  const alias = activePane.value?.alias;
+  return alias === THIS_COMPUTER ? undefined : alias;
 });
 
 export function paneOf(id: number): Pane | undefined {

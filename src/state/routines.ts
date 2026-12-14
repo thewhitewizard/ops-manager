@@ -7,7 +7,7 @@ import {
   type Routine,
   type RoutineStatus,
 } from "../ipc";
-import { activePane } from "./workspace";
+import { activeHost } from "./workspace";
 
 const DEFAULT_KEPT_RESULTS = 100;
 
@@ -44,7 +44,7 @@ export function runNow(id: number) {
 }
 
 export function newRoutine(from: Partial<Routine> = {}): Routine {
-  const alias = activePane.value?.alias;
+  const alias = activeHost.value;
   return {
     id: 0,
     name: "",

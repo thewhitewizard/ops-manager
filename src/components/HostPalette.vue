@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { isMac } from "../shortcuts";
-import { addressOf, hostList, matchHosts } from "../state/hosts";
+import { matchComputer, matchHosts } from "../state/hosts";
 import { activeTab, openHost } from "../state/workspace";
 import Palette from "./Palette.vue";
 
 const query = ref("");
-const matches = computed(() => matchHosts(hostList.hosts, query.value));
+const matches = computed(() => [...matchHosts(query.value), ...matchComputer(query.value)]);
 const items = computed(() =>
-  matches.value.map((host) => ({ key: host.alias, name: host.alias, detail: addressOf(host) })),
+  matches.value.map(({ alias, detail }) => ({ key: alias, name: alias, detail })),
 );
 </script>
 

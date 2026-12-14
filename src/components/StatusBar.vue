@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { getVersion } from "@tauri-apps/api/app";
 import { computed, onMounted, ref, watch } from "vue";
-import { pingHost, type RoutineStatus } from "../ipc";
+import { pingHost, THIS_COMPUTER, type RoutineStatus } from "../ipc";
 import { fullness, usedShare } from "../model/disks";
 import { failuresOf } from "../model/routines";
 import { healthOf } from "../model/tunnels";
 import { openPalette } from "../shortcuts";
 import { refreshDisks, storageOf } from "../state/disks";
+import { computer } from "../state/hosts";
 import { openMenu } from "../state/interface";
 import { preferences, showPanel } from "../state/preferences";
 import { routineList } from "../state/routines";
 import { loadTunnels, places, refreshTunnels, visitPlace } from "../state/tunnels";
-import { activePane } from "../state/workspace";
+import { activeHost, activePane } from "../state/workspace";
 import Icon from "./Icon.vue";
 import { usePolling } from "./polling";
 
@@ -25,7 +26,8 @@ onMounted(async () => {
 });
 
 const alias = computed(() => activePane.value?.alias);
-const connected = computed(() => activePane.value?.status === "open");
+/** Whether the shell is on a host we can ask about. */
+const connected = computed(() => !!activeHost.value && activePane.value?.status === "open");
 
 /** Milliseconds, or "silent" when the host stopped answering. */
 const latency = ref<number | "silent">();
@@ -50,8 +52,10 @@ usePolling(() => [alias.value, connected.value], refresh, REFRESH_MS);
 
 const host = computed(() => {
   const status = activePane.value?.status;
-  if (status === "connecting") return { light: "busy", detail: "connecting…" };
+  if (status === "connecting")
+    return { light: "busy", detail: activeHost.value ? "connecting…" : "starting…" };
   if (status === "ended") return { light: "bad", detail: "not connected" };
+  if (alias.value === THIS_COMPUTER) return { light: "good", detail: computer.shell };
   if (latency.value === "silent") return { light: "busy", detail: "not answering" };
   const detail = latency.value === undefined ? "" : `${Math.max(1, Math.round(latency.value))} ms`;
   return { light: "good", detail };

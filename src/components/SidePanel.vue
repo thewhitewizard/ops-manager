@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { preferences } from "../state/preferences";
-import { activePane } from "../state/workspace";
+import { activeHost, activePane } from "../state/workspace";
 import CommandList from "./CommandList.vue";
 import ContainerList from "./ContainerList.vue";
 import IconButton from "./IconButton.vue";
@@ -48,6 +48,9 @@ const title = computed(() => VIEWS.find(([view]) => view === preferences.panel)?
     <TunnelList v-else-if="preferences.panel === 'tunnels'" />
     <p v-else-if="!activePane" class="none">
       Open a shell to see the {{ preferences.panel }} of its host.
+    </p>
+    <p v-else-if="!activeHost" class="none">
+      This shell runs on this computer. The {{ preferences.panel }} shown here are those of a host.
     </p>
     <SessionList
       v-else-if="preferences.panel === 'sessions'"

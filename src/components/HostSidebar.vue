@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import type { Host } from "../ipc";
 import { isMac } from "../shortcuts";
-import { addressOf, hostList, matchHosts } from "../state/hosts";
+import { hostList, matchComputer, matchHosts, type Destination } from "../state/hosts";
 import { openMenu } from "../state/interface";
 import { preferences } from "../state/preferences";
 import { activePane, openHost, panes } from "../state/workspace";
@@ -11,7 +10,9 @@ import ResizeHandle from "./ResizeHandle.vue";
 
 const query = ref("");
 
-const visible = computed(() => matchHosts(hostList.hosts, query.value));
+const hosts = computed(() => matchHosts(query.value));
+const here = computed(() => matchComputer(query.value));
+const groups = computed(() => [here.value, hosts.value].filter(({ length }) => length));
 const openShells = computed(() => {
   const counts = new Map<string, number>();
   for (const pane of panes.value) {
@@ -21,17 +22,17 @@ const openShells = computed(() => {
 });
 
 function openFirst() {
-  const host = visible.value[0];
+  const host = hosts.value[0] ?? here.value[0];
   if (!host) return;
   query.value = "";
   openHost(host.alias);
 }
 
-function showMenu(event: MouseEvent, host: Host) {
+function showMenu(event: MouseEvent, { alias }: Destination) {
   openMenu(event, [
-    { label: "Open in new tab", action: () => openHost(host.alias) },
-    { label: "Open in split right", action: () => openHost(host.alias, "row") },
-    { label: "Open in split down", action: () => openHost(host.alias, "column") },
+    { label: "Open in new tab", action: () => openHost(alias) },
+    { label: "Open in split right", action: () => openHost(alias, "row") },
+    { label: "Open in split down", action: () => openHost(alias, "column") },
   ]);
 }
 
@@ -60,30 +61,32 @@ function moveSelection(event: KeyboardEvent) {
         @keydown.esc="query = ''"
       />
     </div>
-    <ul class="hosts" @keydown.up.prevent="moveSelection" @keydown.down.prevent="moveSelection">
-      <li v-for="host in visible" :key="host.alias">
-        <button
-          type="button"
-          class="host"
-          :class="{ current: activePane?.alias === host.alias }"
-          :title="addressOf(host)"
-          @dblclick="openHost(host.alias)"
-          @keydown.enter.prevent="openHost(host.alias)"
-          @contextmenu="showMenu($event, host)"
-        >
-          <span class="light" :class="{ good: openShells.has(host.alias) }" />
-          <span class="names">
-            <span class="alias truncate">{{ host.alias }}</span>
-            <span class="address truncate">{{ addressOf(host) }}</span>
-          </span>
-          <span v-if="(openShells.get(host.alias) ?? 0) > 1" class="count">
-            {{ openShells.get(host.alias) }}
-          </span>
-        </button>
-      </li>
-    </ul>
+    <div class="hosts" @keydown.up.prevent="moveSelection" @keydown.down.prevent="moveSelection">
+      <ul v-for="group in groups" :key="group[0]!.alias">
+        <li v-for="host in group" :key="host.alias">
+          <button
+            type="button"
+            class="host"
+            :class="{ current: activePane?.alias === host.alias }"
+            :title="host.detail"
+            @dblclick="openHost(host.alias)"
+            @keydown.enter.prevent="openHost(host.alias)"
+            @contextmenu="showMenu($event, host)"
+          >
+            <span class="light" :class="{ good: openShells.has(host.alias) }" />
+            <span class="names">
+              <span class="alias truncate">{{ host.alias }}</span>
+              <span class="address truncate">{{ host.detail }}</span>
+            </span>
+            <span v-if="(openShells.get(host.alias) ?? 0) > 1" class="count">
+              {{ openShells.get(host.alias) }}
+            </span>
+          </button>
+        </li>
+      </ul>
+    </div>
     <p v-if="hostList.error" class="note bad">{{ hostList.error }}</p>
-    <p v-else-if="query && visible.length === 0" class="note">No host matches “{{ query }}”.</p>
+    <p v-else-if="query && !groups.length" class="note">No host matches “{{ query }}”.</p>
     <p v-for="warning in hostList.warnings" :key="warning" class="note">{{ warning }}</p>
     <ResizeHandle
       v-model="preferences.sidebarWidth"
@@ -132,6 +135,12 @@ h1 {
   min-height: 0;
   padding: 0 8px 8px;
   overflow-y: auto;
+}
+
+ul + ul {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
 }
 
 .host {

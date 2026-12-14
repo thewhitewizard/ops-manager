@@ -10,6 +10,16 @@ export interface Host {
   user: string;
 }
 
+/** Stands for this computer where a host is expected: no alias has spaces. */
+export const THIS_COMPUTER = "This computer";
+
+export interface Computer {
+  /** Name of the shell it opens. */
+  shell: string;
+  /** Null when it does not run Windows. */
+  windowsBuild: number | null;
+}
+
 export interface Container {
   id: string;
   name: string;
@@ -222,6 +232,11 @@ export function listHosts(): Promise<{ hosts: Host[]; warnings: string[] }> {
   return invoke("list_hosts");
 }
 
+export function describeComputer(): Promise<Computer> {
+  return invoke("describe_computer");
+}
+
+/** Opens a program on a host, or the shell of this computer. */
 export function openShell(
   alias: string,
   program: Program,
@@ -232,6 +247,7 @@ export function openShell(
     if (message instanceof ArrayBuffer) on.output(new Uint8Array(message));
     else on.exit(message);
   });
+  if (alias === THIS_COMPUTER) return invoke("open_local_shell", { ...size, screen });
   return invoke("open_shell", { alias, program, ...size, screen });
 }
 
@@ -357,8 +373,13 @@ export function scriptVariables(script: string): Promise<string[]> {
   return invoke("script_variables", { script });
 }
 
-export function renderScript(script: string, values: Record<string, string>): Promise<string> {
-  return invoke("render_script", { script, values });
+/** Replaces variables, quoted for the shell of the host or of this computer. */
+export function renderScript(
+  alias: string,
+  script: string,
+  values: Record<string, string>,
+): Promise<string> {
+  return invoke("render_script", { script, values, local: alias === THIS_COMPUTER });
 }
 
 export function listRoutines(): Promise<RoutineStatus[]> {

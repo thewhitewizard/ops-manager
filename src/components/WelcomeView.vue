@@ -21,7 +21,10 @@ import { hostList } from "../state/hosts";
       </dl>
     </template>
     <template v-else-if="hostList.loaded">
-      <p>No hosts yet. Add one to <code>~/.ssh/config</code> and it will show up here.</p>
+      <p>
+        No hosts yet. Add one to <code>~/.ssh/config</code> and it will show up next to this
+        computer.
+      </p>
       <pre>
 Host my-server
   HostName 203.0.113.10

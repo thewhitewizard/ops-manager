@@ -27,6 +27,11 @@ const SCROLLBAR_WIDTH = 8;
 /** Without a better sign, a shell silent for this long waits for input. */
 const QUIET_MS = 400;
 const CLEAR_LINE = "\x15";
+/**
+ * Escape, which clears the line in PowerShell, written as Windows describes
+ * keys: on its own it would be read as the start of a sequence.
+ */
+const WINDOWS_CLEAR_LINE = "\x1b[27;1;27;1;0;1_\x1b[27;1;27;0;0;1_";
 
 export interface SessionEvents {
   connected(): void;
@@ -34,7 +39,7 @@ export interface SessionEvents {
   failed(error: CommandError): void;
 }
 
-/** One terminal on screen and the remote shell behind it. */
+/** One terminal on screen and the shell behind it. */
 export class TerminalSession {
   private readonly terminal: Terminal;
   private readonly fitter = new FitAddon();
@@ -63,6 +68,8 @@ export class TerminalSession {
     private readonly program: Program,
     private readonly events: SessionEvents,
     fontSize: number,
+    /** Set when the program runs on this computer, under Windows. */
+    private readonly windowsBuild: number | null = null,
   ) {
     this.terminal = new Terminal({
       allowProposedApi: true,
@@ -75,6 +82,7 @@ export class TerminalSession {
       overviewRuler: { width: SCROLLBAR_WIDTH },
       scrollback: SCROLLBACK_LINES,
       theme: THEME,
+      windowsPty: windowsBuild ? { backend: "conpty", buildNumber: windowsBuild } : undefined,
     });
     this.terminal.loadAddon(this.fitter);
     this.terminal.loadAddon(this.search);
@@ -206,7 +214,7 @@ export class TerminalSession {
   private typeScripts() {
     this.prompted = true;
     for (const script of this.scripts.splice(0)) {
-      this.terminal.input(CLEAR_LINE);
+      this.terminal.input(this.windowsBuild ? WINDOWS_CLEAR_LINE : CLEAR_LINE);
       this.terminal.paste(script);
       this.terminal.input("\r");
     }

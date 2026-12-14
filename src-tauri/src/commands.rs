@@ -21,6 +21,7 @@ use ops_core::{
     tmux::{NewWindow, Window, WindowRef},
     transfer::{Destination, Preview, Transfer, TransferId, Transfers},
     tunnel::{Target, Tunnel, TunnelId, Tunnels},
+    usage::Usage,
 };
 use serde::{Deserialize, Serialize, Serializer};
 use tauri::{
@@ -231,6 +232,14 @@ pub fn delete_favorite(favorites: State<Favorites>, alias: String, target: Targe
 #[tauri::command]
 pub async fn ping_host(workspace: State<'_, Arc<Workspace>>, alias: String) -> Result<f64> {
     Ok(workspace.ping(&alias).await?.as_secs_f64() * 1000.0)
+}
+
+#[tauri::command]
+pub async fn read_usage(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+) -> Result<Option<Usage>> {
+    Ok(workspace.usage(&alias).await?)
 }
 
 #[tauri::command]

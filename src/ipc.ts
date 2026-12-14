@@ -58,6 +58,23 @@ export interface Favorite {
 }
 
 /** Sizes are in bytes. */
+/** Sizes in bytes. */
+export interface Space {
+  size: number;
+  available: number;
+}
+
+export interface HostUsage {
+  cores: number;
+  /** Processor time since the host started: compare two readings. */
+  busy: number;
+  elapsed: number;
+  load: number;
+  memory: Space;
+  /** Its size is zero when there is none. */
+  swap: Space;
+}
+
 export interface Disk {
   device: string;
   mount: string;
@@ -347,6 +364,11 @@ export function deleteFavorite({ alias, target }: Favorite): Promise<void> {
 /** Milliseconds a connected host takes to answer. */
 export function pingHost(alias: string): Promise<number> {
   return invoke("ping_host", { alias });
+}
+
+/** Null when the host does not run Linux. */
+export function readUsage(alias: string): Promise<HostUsage | null> {
+  return invoke("read_usage", { alias });
 }
 
 export function listDisks(alias: string): Promise<Disk[]> {

@@ -26,6 +26,7 @@ use crate::{
     files::{self, Files},
     pty,
     tmux::Tmux,
+    usage,
 };
 
 const FLOOD_CHUNKS: usize = 256;
@@ -339,6 +340,7 @@ impl server::Handler for Client {
             .describe(&command)
             .or_else(|| self.ask_docker(&command))
             .or_else(|| disk::answer(&command))
+            .or_else(|| usage::answer(&command, &self.options.name))
             .or_else(|| self.tell_folders(&command))
             .or_else(|| self.ask_tmux(&command));
         if answer.is_none()

@@ -124,6 +124,9 @@ async fn reads_docker_through_sudo() {
     let containers = bench.workspace.containers("web").await.unwrap();
     assert!(containers.iter().any(|c| c.project == "bookshop"));
 
+    let usage = bench.workspace.usage("web").await.unwrap().unwrap();
+    assert_eq!(usage.cores, 4);
+    assert!(usage.busy < usage.elapsed && usage.memory.available < usage.memory.size);
     let disks = bench.workspace.disks("web").await.unwrap();
     let mounts: Vec<_> = disks.iter().map(|disk| disk.mount.as_str()).collect();
     assert_eq!(mounts, ["/", "/boot", "/boot/efi", "/srv/backup"]);

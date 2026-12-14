@@ -69,6 +69,7 @@ fn main() {
             commands::save_favorite,
             commands::delete_favorite,
             commands::ping_host,
+            commands::read_usage,
             commands::list_disks,
             commands::list_windows,
             commands::create_window,

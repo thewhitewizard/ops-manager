@@ -21,6 +21,7 @@ use crate::{
     shell::{Screen, Shell, Size},
     ssh_config::{HostSettings, LocalUser, SshConfig},
     tmux::{self, NewWindow, Window, WindowRef},
+    usage::{self, Usage},
     whereabouts,
 };
 
@@ -207,6 +208,13 @@ impl Workspace {
     pub async fn disks(&self, alias: &str) -> Result<Vec<Disk>> {
         let link = self.connected(alias).await?;
         disk::read(&link.connection.exec(disk::LIST).await?)
+    }
+
+    /// Reads the processor and memory of a host over the existing connection,
+    /// or returns `None` when it does not run Linux.
+    pub async fn usage(&self, alias: &str) -> Result<Option<Usage>> {
+        let link = self.connected(alias).await?;
+        Ok(usage::read(&link.connection.exec(usage::READ).await?))
     }
 
     /// Asks Docker what it stores, over the existing connection. This makes

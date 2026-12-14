@@ -16,6 +16,7 @@ import { visitPort } from "../state/tunnels";
 import { openContainer, type PaneStatus } from "../state/workspace";
 import DiskUsage from "./DiskUsage.vue";
 import IconButton from "./IconButton.vue";
+import MachineUsage from "./MachineUsage.vue";
 import { usePolling } from "./polling";
 
 const REFRESH_MS = 5000;
@@ -255,6 +256,7 @@ function showMenu(event: MouseEvent, container: Container) {
         </ul>
       </section>
     </div>
+    <MachineUsage :alias="alias" :connected="connected" />
     <DiskUsage :alias="alias" :connected="connected" />
   </div>
 </template>

@@ -31,6 +31,7 @@ to macOS and Linux, but neither has been tried yet.
   read.
 - **Creates projects** on your hosts: a folder under git, a GitHub repository if you want one, and
   Claude started in it.
+- **Shows CPU and memory** of the host you are on, at a glance.
 - **Shows disk space**, and how much of it goes to Docker images, volumes and build cache. A disk
   over 80% full stays in sight.
 - **Runs saved commands** in the shell you are in, asking for the parts that change.
@@ -97,8 +98,13 @@ your browser. For a database, the Tunnels view gives the local address to use, s
 
 ### Status bar
 
-The bar at the bottom shows the host of the active shell and how long it takes to answer, a disk about
-to be full, routines that run or failed, and tunnels. Apart from the version, each item can be clicked.
+The bar at the bottom shows the host of the active shell and how long it takes to answer, how much of
+its CPU and memory is used, a disk about to be full, routines that run or failed, and tunnels. Apart
+from the version, each item can be clicked.
+
+The CPU is an average over the last 5 seconds. Memory that Linux keeps for files, and gives back when a
+program needs it, counts as available. The **Containers** view adds cores, load and swap. These figures
+come from Linux hosts only.
 
 ### Commands
 

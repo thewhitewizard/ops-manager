@@ -12,8 +12,8 @@ import {
 import type { Disk } from "../ipc";
 import { refreshStorage, storageOf } from "../state/disks";
 import { preferences } from "../state/preferences";
-import DiskBar from "./DiskBar.vue";
 import Icon from "./Icon.vue";
+import UsageBar from "./UsageBar.vue";
 import { usePolling } from "./polling";
 
 const CHECK_MS = 5000;
@@ -74,7 +74,13 @@ usePolling(() => [props.alias, props.connected], refresh, CHECK_MS);
     <p v-if="storage?.error && connected" class="error">{{ storage.error }}</p>
     <div class="disks">
       <div v-for="disk in shown" :key="disk.device">
-        <DiskBar :disk="disk" :label="disk.mount" :segments="partsOf(disk)" />
+        <UsageBar
+          :label="disk.mount"
+          :title="`${disk.device} on ${disk.mount}\n${formatSize(disk.used)} used`"
+          :detail="`${formatSize(disk.available)} free of ${formatSize(disk.size)}`"
+          :share="usedShare(disk)"
+          :segments="partsOf(disk)"
+        />
         <ul v-if="preferences.diskDetails && disk === dockerDisk">
           <li v-for="segment in partsOf(disk)" :key="segment.part">
             <span class="key" :class="segment.part" />

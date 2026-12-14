@@ -20,6 +20,9 @@ existing connection and never opens one.
 The core asks questions (unknown host key, passphrase, password) through the `Prompter` trait and
 delivers output through the `Screen` trait. The desktop shell implements both.
 
+CPU and memory come from `/proc`, in one command every 5 seconds. The counters of the processor start
+with the host, so `state/usage.ts` compares two readings, and drops the former one when it is too old.
+
 Disk space comes from `df`, without the `overlay` mounts: there is one for each container and they all
 report the disk below. What Docker stores comes from `docker system df`, asked every 15 minutes at
 most because the server has to measure its volumes. Shared layers can make it exceed the used

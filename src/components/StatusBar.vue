@@ -2,10 +2,11 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { computed, onMounted, ref, watch } from "vue";
 import { pingHost, THIS_COMPUTER, type RoutineStatus } from "../ipc";
-import { fullness, usedShare } from "../model/disks";
+import { describeShare, fullness, usedShare } from "../model/disks";
 import { failuresOf } from "../model/routines";
 import { isActive, summarize } from "../model/transfers";
 import { healthOf } from "../model/tunnels";
+import { describeTaken, takenShare } from "../model/usage";
 import { openPalette } from "../shortcuts";
 import { refreshDisks, storageOf } from "../state/disks";
 import { computer } from "../state/hosts";
@@ -14,6 +15,7 @@ import { preferences, showPanel } from "../state/preferences";
 import { routineList } from "../state/routines";
 import { transferList } from "../state/transfers";
 import { loadTunnels, places, refreshTunnels, visitPlace } from "../state/tunnels";
+import { refreshUsage, usageOf } from "../state/usage";
 import { activeHost, activePane, activeStatus } from "../state/workspace";
 import Icon from "./Icon.vue";
 import { usePolling } from "./polling";
@@ -48,6 +50,7 @@ function refresh() {
   if (places.value.some(({ tunnel }) => tunnel)) void refreshTunnels().catch(() => {});
   if (!alias.value || !connected.value) return;
   void measure(alias.value);
+  void refreshUsage(alias.value);
   refreshDisks(alias.value);
 }
 usePolling(() => [alias.value, connected.value], refresh, REFRESH_MS);
@@ -61,6 +64,18 @@ const host = computed(() => {
   if (latency.value === "silent") return { light: "busy", detail: "not answering" };
   const detail = latency.value === undefined ? "" : `${Math.max(1, Math.round(latency.value))} ms`;
   return { light: "good", detail };
+});
+
+const machine = computed(() => {
+  const usage = alias.value && connected.value ? usageOf(alias.value) : undefined;
+  if (!usage?.last) return undefined;
+  const { memory } = usage.last;
+  return {
+    processor: usage.processor === undefined ? "…" : describeShare(usage.processor),
+    processorLevel: fullness(usage.processor ?? 0),
+    memory: describeTaken(memory),
+    memoryLevel: fullness(takenShare(memory)),
+  };
 });
 
 /** The fullest disk, when it is about to be full. */
@@ -138,6 +153,16 @@ function showTunnels(event: MouseEvent) {
       <span class="light" :class="host.light" />
       <span class="truncate">{{ alias }}</span>
       <span v-if="host.detail" class="detail">{{ host.detail }}</span>
+    </button>
+    <button
+      v-if="machine"
+      type="button"
+      title="Show the CPU and memory"
+      @mousedown.prevent
+      @click="showPanel('containers')"
+    >
+      <span :class="machine.processorLevel">CPU {{ machine.processor }}</span>
+      <span class="truncate" :class="machine.memoryLevel">RAM {{ machine.memory }}</span>
     </button>
     <button
       v-if="disk"

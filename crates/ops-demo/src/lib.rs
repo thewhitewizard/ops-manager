@@ -9,6 +9,7 @@ pub mod files;
 mod pty;
 mod server;
 mod tmux;
+mod usage;
 
 use std::{io, sync::Arc, time::Duration};
 

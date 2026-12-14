@@ -1,26 +1,26 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { formatSize, fullness, usedShare, type Segment } from "../model/disks";
-import type { Disk } from "../ipc";
+import { describeShare, fullness } from "../model/disks";
 
-const props = defineProps<{ disk: Disk; label: string; segments: Segment[] }>();
+const props = defineProps<{
+  label: string;
+  title: string;
+  /** What is left, or anything that helps to read the share. */
+  detail: string;
+  /** From 0 to 1, or nothing while it is not known. */
+  share: number | undefined;
+  segments: { part: string; share: number }[];
+}>();
 
-const share = computed(() => usedShare(props.disk));
-const percent = computed(() => `${Math.ceil(share.value * 100)}%`);
+const percent = computed(() => (props.share === undefined ? "…" : describeShare(props.share)));
 </script>
 
 <template>
-  <div class="disk">
+  <div>
     <div class="line">
-      <span
-        class="name truncate"
-        :title="`${disk.device} on ${disk.mount}\n${formatSize(disk.used)} used`"
-        >{{ label }}</span
-      >
-      <span class="sizes">
-        {{ formatSize(disk.available) }} free of {{ formatSize(disk.size) }}
-      </span>
-      <span class="percent" :class="fullness(share)">{{ percent }}</span>
+      <span class="name truncate" :title="title">{{ label }}</span>
+      <span class="detail">{{ detail }}</span>
+      <span class="percent" :class="fullness(share ?? 0)">{{ percent }}</span>
     </div>
     <div class="bar" role="img" :aria-label="`${label}: ${percent} used`">
       <span
@@ -44,7 +44,7 @@ const percent = computed(() => `${Math.ceil(share.value * 100)}%`);
   flex: 1;
 }
 
-.sizes {
+.detail {
   flex: none;
   color: var(--text-faint);
   font-size: 12px;

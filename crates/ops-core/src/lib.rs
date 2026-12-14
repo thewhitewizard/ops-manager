@@ -33,6 +33,7 @@ pub mod tmux;
 pub mod transfer;
 pub mod tunnel;
 mod upload;
+pub mod usage;
 mod whereabouts;
 mod workspace;
 

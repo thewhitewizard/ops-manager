@@ -69,6 +69,11 @@ export function segmentsOf(disk: Disk, docker?: DockerUsage): Segment[] {
   return segments;
 }
 
+/** Never less than it is: 99.5% is as good as full. */
+export function describeShare(share: number): string {
+  return `${Math.ceil(share * 100)}%`;
+}
+
 export function fullness(share: number): "fine" | "high" | "critical" {
   if (share >= 0.9) return "critical";
   return share >= 0.8 ? "high" : "fine";

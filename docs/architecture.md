@@ -4,8 +4,8 @@
 src/                 Interface: Vue 3 and xterm.js
 src-tauri/           Desktop shell: exposes the core as commands
 crates/ops-core/     SSH configuration, connections, shells, Docker, commands, routines,
-                     assistant, tunnels
-crates/ops-demo/     Local SSH server with a fake Docker engine
+                     assistant, tunnels, files
+crates/ops-demo/     Local SSH server with a fake Docker engine and files
 ```
 
 Dependencies go one way: the interface calls `src-tauri`, which calls `ops-core`. The core knows
@@ -53,6 +53,23 @@ read with `docker inspect` by name: the name stays when Compose creates the cont
   it is free on all of them, so a tunnel never hides a local server.
 - `Favorites` stores where starred tunnels lead, not the tunnels: the interface matches them with the
   open ones by host and target.
+
+### Files
+
+`Files` keeps one SFTP session for each connection, started when first needed and dropped when it fails.
+It only reads. A file is opened once it is known to be a regular one: opening a pipe would block the
+server.
+
+`whereabouts` finds the folder of a shell from outside, as most shells do not tell it. The terminals of
+a connection are the children of its `sshd` process that have a tty, and `/proc` gives the folder of
+each one.
+
+- Nothing in `/proc` names our channels. Terminals are opened one at a time, so both lists match when
+  sorted by age. A process found once is kept; nothing is guessed while the numbers differ.
+- The folder is that of the program in the foreground, such as a shell started in the shell. When it
+  belongs to someone else, as with `sudo`, the folder of the login shell is used.
+- The interface asks after each Enter, and every 5 seconds.
+- tmux is asked for the folder of its windows.
 
 ### Status bar
 
@@ -133,6 +150,7 @@ active (`src-tauri/src/lifecycle.rs`).
 
 - `model/` holds pure logic: the split tree, container grouping, the wording of schedules.
 - `state/` holds reactive state. `workspace.ts` owns tabs and panes.
+- A pane holds a program or a file. A file does not keep the connection open.
 - `terminal/session.ts` joins one xterm.js terminal to one remote shell.
 - `components/` draws all of it.
 

@@ -5,7 +5,7 @@ shells as you need in the middle, and the Docker containers of the current host 
 
 ![Three shells on one host, next to its containers](docs/screenshot.png)
 
-Ops Manager is young (0.10). It is developed and tested on Windows; the code is meant to be portable
+Ops Manager is young (0.11). It is developed and tested on Windows; the code is meant to be portable
 to macOS and Linux, but neither has been tried yet.
 
 ## What it does
@@ -18,6 +18,8 @@ to macOS and Linux, but neither has been tried yet.
 - **Shows containers** grouped by Compose project, with health and published ports. Follow logs or
   open a shell in one click. Start, stop or restart a container or a whole project from the
   right-click menu. It calls `docker`, then `sudo -n docker` if your account needs it.
+- **Browses files**, read-only: the tree goes where your shell goes, and a file opens in a tab or next
+  to the shell.
 - **Opens tunnels** to the ports of a host or of its containers, published or not: one click and
   Grafana is in your browser.
 - **Keeps programs running** in tmux sessions: list them, open them in tabs or splits, create and end
@@ -52,6 +54,22 @@ text goes to the assistant, where you can edit it and add a question. It is sent
 
 Your messages, the name of the host in your SSH configuration, the selections and the outputs you send
 go to Anthropic, with the name of the container or tmux window a selection comes from.
+
+### Files
+
+Open **Files** in the side panel: it shows the folder your shell is in. Type `cd /opt/app` and the tree
+follows. Go elsewhere in the tree and it stays there, until you press the target to follow again.
+
+![A shell, a file under it and the tree of its folder](docs/files.png)
+
+- Click a file to read it in a tab. Right-click it to open it in a split, next to the shell.
+- Right-click a folder to go there in the shell.
+- `Ctrl+Shift+F` finds text in a file. Select a part of it to ask Claude about it.
+- Files are read over SFTP, on the connection already open. Nothing can be changed, and you see what
+  your account can read: not what needs `sudo`.
+- Of a file over 1 MB, the start or the end is shown.
+- Following a shell works on Linux hosts and in tmux. It stops where your account cannot look, such as
+  in `sudo -i`. The files of containers are not shown.
 
 ### Tunnels
 
@@ -114,7 +132,7 @@ than you asked to keep.
 | `Ctrl+Shift+W`              | Close the pane                |
 | `Ctrl+Shift+Arrow`          | Move between panes            |
 | `Ctrl+Tab`, `Ctrl+1` to `9` | Switch tabs                   |
-| `Ctrl+Shift+F`              | Find in the terminal          |
+| `Ctrl+Shift+F`              | Find in the terminal or file  |
 | `Ctrl+Shift+B` / `J`        | Toggle hosts / side panel     |
 | `Ctrl+Shift+I`              | Toggle the assistant          |
 | `Ctrl+Shift+L`              | Ask about the selection       |

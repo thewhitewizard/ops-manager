@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const STAR = "M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4l-3.6 1.9.7-4-2.9-2.8 4-.6z";
+
 const SHAPES = {
   assistant: "M2.5 3h11v8H8l-3 2.5V11H2.5zM5.5 6h5M5.5 8.2h3",
   bookmark: "M4 2.5h8v11l-4-3-4 3z",
@@ -22,6 +24,8 @@ const SHAPES = {
   sidebar: "M2.5 3.5h11v9h-11zM6.5 3.5v9",
   splitDown: "M2.5 3h11v10h-11zM2.5 8h11",
   splitRight: "M2.5 3h11v10h-11zM8 3v10",
+  star: STAR,
+  starred: STAR,
   tunnel: "M1.5 13h13M2.5 13V8a5.5 5.5 0 0 1 11 0v5M5.75 13V8.5a2.25 2.25 0 0 1 4.5 0V13",
   up: "M4 9.5l4-4 4 4",
 } as const;
@@ -30,7 +34,13 @@ defineProps<{ name: keyof typeof SHAPES }>();
 </script>
 
 <template>
-  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+  <svg
+    viewBox="0 0 16 16"
+    width="16"
+    height="16"
+    aria-hidden="true"
+    :class="{ filled: name === 'starred' }"
+  >
     <path :d="SHAPES[name]" />
   </svg>
 </template>
@@ -44,5 +54,9 @@ svg {
   stroke-width: 1.25;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.filled {
+  fill: currentColor;
 }
 </style>

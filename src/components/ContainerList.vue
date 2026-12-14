@@ -12,7 +12,7 @@ import { endpointsOf, type Endpoint } from "../model/tunnels";
 import { containersOf, control, progressOf, refreshContainers } from "../state/containers";
 import { refreshStorage } from "../state/disks";
 import { openMenu, overlay, type MenuItem } from "../state/interface";
-import { visit } from "../state/tunnels";
+import { visitPort } from "../state/tunnels";
 import { openContainer, type PaneStatus } from "../state/workspace";
 import DiskUsage from "./DiskUsage.vue";
 import IconButton from "./IconButton.vue";
@@ -78,7 +78,7 @@ function ask(action: "stop" | "restart", name: string, containers: Container[]) 
 async function openPort(container: Container, endpoint: Endpoint) {
   failure.value = "";
   try {
-    await visit(props.alias, container.name, endpoint);
+    await visitPort(props.alias, container.name, endpoint);
   } catch (error) {
     failure.value = toCommandError(error).message;
   }

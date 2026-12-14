@@ -1,4 +1,5 @@
-import type { Container, TunnelTarget } from "../ipc";
+import type { Container, Favorite, Tunnel, TunnelTarget } from "../ipc";
+import type { Health } from "./containers";
 
 export type Scheme = "http" | "https";
 
@@ -63,4 +64,40 @@ export function describeTarget(target: TunnelTarget): string {
   return target.type === "container"
     ? `${target.name}:${target.port}`
     : `${target.host}:${target.port}`;
+}
+
+/** A place a tunnel leads to, or could: a favorite stays when it is closed. */
+export interface Place extends Favorite {
+  key: string;
+  favorite: boolean;
+  tunnel?: Tunnel;
+}
+
+export function keyOf(alias: string, target: TunnelTarget): string {
+  return `${alias} ${target.type} ${describeTarget(target)}`;
+}
+
+/** Favorites, open or not, then the other open tunnels. */
+export function placesOf(
+  favorites: Favorite[],
+  tunnels: Tunnel[],
+  describe: (tunnel: Tunnel) => Pick<Favorite, "name" | "scheme">,
+): Place[] {
+  const open = new Map(tunnels.map((tunnel) => [keyOf(tunnel.alias, tunnel.target), tunnel]));
+  const places: Place[] = favorites.map((favorite) => {
+    const key = keyOf(favorite.alias, favorite.target);
+    const tunnel = open.get(key);
+    open.delete(key);
+    return { ...favorite, key, favorite: true, tunnel };
+  });
+  for (const [key, tunnel] of open) {
+    const { alias, target } = tunnel;
+    places.push({ alias, target, ...describe(tunnel), key, favorite: false, tunnel });
+  }
+  return places;
+}
+
+export function healthOf({ tunnel }: Place): Health {
+  if (!tunnel) return "off";
+  return tunnel.problem ? "bad" : "good";
 }

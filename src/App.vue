@@ -17,6 +17,7 @@ import NewTunnel from "./components/NewTunnel.vue";
 import NewWindow from "./components/NewWindow.vue";
 import RoutineResults from "./components/RoutineResults.vue";
 import SidePanel from "./components/SidePanel.vue";
+import StatusBar from "./components/StatusBar.vue";
 import TopBar from "./components/TopBar.vue";
 import WelcomeView from "./components/WelcomeView.vue";
 import { overlay } from "./state/interface";
@@ -27,18 +28,21 @@ import { tabs } from "./state/workspace";
 
 <template>
   <div class="window">
-    <HostSidebar v-if="preferences.sidebarVisible" />
-    <div class="main">
-      <TopBar />
-      <div class="content">
-        <main class="stage">
-          <PaneArea v-for="tab in tabs" :key="tab.id" :tab="tab" />
-          <WelcomeView v-if="tabs.length === 0" />
-        </main>
-        <AssistantPanel v-if="preferences.assistantVisible" />
-        <SidePanel v-else-if="preferences.panelVisible" />
+    <div class="body">
+      <HostSidebar v-if="preferences.sidebarVisible" />
+      <div class="main">
+        <TopBar />
+        <div class="content">
+          <main class="stage">
+            <PaneArea v-for="tab in tabs" :key="tab.id" :tab="tab" />
+            <WelcomeView v-if="tabs.length === 0" />
+          </main>
+          <AssistantPanel v-if="preferences.assistantVisible" />
+          <SidePanel v-else-if="preferences.panelVisible" />
+        </div>
       </div>
     </div>
+    <StatusBar />
     <HostPalette v-if="overlay.palette === 'hosts'" />
     <CommandPalette v-if="overlay.palette === 'commands'" />
     <template v-if="overlay.dialog">
@@ -94,7 +98,14 @@ import { tabs } from "./state/workspace";
 <style scoped>
 .window {
   display: flex;
+  flex-direction: column;
   height: 100%;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
 }
 
 .main {

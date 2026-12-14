@@ -38,6 +38,15 @@ export interface Tunnel {
   problem: string | null;
 }
 
+/** A tunnel to open again in one click. */
+export interface Favorite {
+  alias: string;
+  target: TunnelTarget;
+  name: string;
+  /** How a browser opens it, or null when it is not for browsers. */
+  scheme: "http" | "https" | null;
+}
+
 /** Sizes are in bytes. */
 export interface Disk {
   device: string;
@@ -265,6 +274,23 @@ export function openTunnel(alias: string, target: TunnelTarget): Promise<Tunnel>
 
 export function closeTunnel(id: number): Promise<void> {
   return invoke("close_tunnel", { id });
+}
+
+export function listFavorites(): Promise<Favorite[]> {
+  return invoke("list_favorites");
+}
+
+export function saveFavorite(favorite: Favorite): Promise<void> {
+  return invoke("save_favorite", { favorite });
+}
+
+export function deleteFavorite({ alias, target }: Favorite): Promise<void> {
+  return invoke("delete_favorite", { alias, target });
+}
+
+/** Milliseconds a connected host takes to answer. */
+export function pingHost(alias: string): Promise<number> {
+  return invoke("ping_host", { alias });
 }
 
 export function listDisks(alias: string): Promise<Disk[]> {

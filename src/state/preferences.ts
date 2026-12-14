@@ -29,6 +29,12 @@ export const preferences = reactive({ ...defaults, ...stored() });
 
 watch(preferences, (value) => localStorage.setItem(STORAGE_KEY, JSON.stringify(value)));
 
+export function showPanel(view: typeof preferences.panel) {
+  preferences.panel = view;
+  preferences.panelVisible = true;
+  preferences.assistantVisible = false;
+}
+
 export function togglePanel() {
   preferences.panelVisible = preferences.assistantVisible || !preferences.panelVisible;
   preferences.assistantVisible = false;

@@ -22,15 +22,25 @@ export function storageOf(alias: string): Storage | undefined {
   return storages.get(alias);
 }
 
+/** Rereads the disks if they are out of date, without asking Docker. */
+export function refreshDisks(alias: string) {
+  const storage = prepare(alias);
+  if (Date.now() >= storage.disksDue) void readDisks(alias, storage);
+}
+
 /** Rereads what is out of date, or everything when `forced`. */
 export function refreshStorage(alias: string, forced = false) {
-  if (!storages.has(alias)) {
-    storages.set(alias, { disks: [], error: "", disksDue: 0, dockerDue: 0 });
-  }
-  const storage = storages.get(alias)!;
+  const storage = prepare(alias);
   const now = Date.now();
   if (forced || now >= storage.disksDue) void readDisks(alias, storage);
   if (forced || now >= storage.dockerDue) void readDocker(alias, storage);
+}
+
+function prepare(alias: string): Storage {
+  if (!storages.has(alias)) {
+    storages.set(alias, { disks: [], error: "", disksDue: 0, dockerDue: 0 });
+  }
+  return storages.get(alias)!;
 }
 
 async function readDisks(alias: string, storage: Storage) {

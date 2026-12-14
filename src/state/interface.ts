@@ -1,5 +1,6 @@
 import { computed, reactive } from "vue";
 import type { Container, ListedCommand, Routine, SavedCommand, TmuxWindow } from "../ipc";
+import type { Health } from "../model/containers";
 import type { SessionGroup } from "../model/sessions";
 import { currentQuestion } from "./questions";
 import type { Target } from "./workspace";
@@ -9,6 +10,7 @@ export interface MenuItem {
   action: () => void;
   /** Whether a line separates it from the items above. */
   separated?: boolean;
+  light?: Health;
 }
 
 export type Dialog =

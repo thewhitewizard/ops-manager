@@ -62,6 +62,7 @@ function move(step: number) {
         :class="{ separated: item.separated }"
         @click="choose(item)"
       >
+        <span v-if="item.light" class="light" :class="item.light" />
         {{ item.label }}
       </button>
     </div>
@@ -94,6 +95,12 @@ button {
   padding: 5px 10px;
   border-radius: 5px;
   text-align: left;
+}
+
+.light {
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: 1px;
 }
 
 .separated {

@@ -10,9 +10,10 @@ use ops_core::{
     disk::Disk,
     docker::{Action, Container, ContainerId, DockerUsage},
     favorites::{Favorite, Favorites},
+    local::{self, Computer},
     project::{NewProject, Project},
     routines::{Routine, RoutineId, Routines, Run, Status},
-    script,
+    script::{self, Syntax},
     shell::{Exit, Screen, Size},
     ssh_config::HostSummary,
     tmux::{NewWindow, Window, WindowRef},
@@ -124,6 +125,24 @@ pub async fn open_shell(
     Ok(workspace
         .open_shell(&alias, program, size, ChannelScreen(screen))
         .await?)
+}
+
+#[tauri::command]
+pub async fn open_local_shell(
+    workspace: State<'_, Arc<Workspace>>,
+    cols: u32,
+    rows: u32,
+    screen: Channel<InvokeResponseBody>,
+) -> Result<ShellId> {
+    let size = Size { cols, rows };
+    Ok(workspace
+        .open_local_shell(size, ChannelScreen(screen))
+        .await?)
+}
+
+#[tauri::command]
+pub fn describe_computer() -> Computer {
+    Computer::current()
 }
 
 #[tauri::command]
@@ -311,8 +330,10 @@ pub fn script_variables(script: String) -> Vec<String> {
 }
 
 #[tauri::command]
-pub fn render_script(script: String, values: HashMap<String, String>) -> String {
-    script::render(&script, &values)
+/// `local` scripts are for the shell of this computer, others for a host.
+pub fn render_script(script: String, values: HashMap<String, String>, local: bool) -> String {
+    let syntax = if local { local::SYNTAX } else { Syntax::Posix };
+    script::render(&script, &values, syntax)
 }
 
 #[tauri::command]

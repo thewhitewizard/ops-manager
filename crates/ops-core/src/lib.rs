@@ -1,7 +1,8 @@
-//! Everything Ops Manager does over SSH, with no knowledge of the user interface.
+//! Everything Ops Manager does, with no knowledge of the user interface.
 //!
 //! [`Workspace`] is the entry point: it owns the SSH configuration, one
-//! connection per host, and the shells multiplexed on those connections.
+//! connection per host, and the shells multiplexed on those connections. It also
+//! opens shells of this computer, described by [`local`].
 //! [`commands`] and [`routines`] hold what the user saved to run later, and
 //! [`assistant`] talks to Claude about a host. [`tunnel`] brings remote ports to
 //! this computer.
@@ -16,6 +17,7 @@ pub mod docker;
 mod error;
 pub mod favorites;
 mod host_keys;
+pub mod local;
 pub mod project;
 mod prompt;
 pub mod routines;

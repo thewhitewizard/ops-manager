@@ -69,6 +69,9 @@ pub enum Error {
     #[error("{0}")]
     Tunnel(String),
 
+    #[error("The shell could not start: {0}")]
+    LocalShell(String),
+
     #[error("Invalid container identifier")]
     InvalidContainerId,
 

@@ -1,8 +1,11 @@
-//! Interactive programs running in a remote pseudo-terminal.
+//! Interactive programs running in a pseudo-terminal.
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
+use std::{
+    future::Future,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use futures_util::FutureExt;
@@ -13,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::Result;
 
-const TERM: &str = "xterm-256color";
+pub(crate) const TERM: &str = "xterm-256color";
 /// Output already received is merged up to this size before being delivered.
 const BATCH_BYTES: usize = 128 * 1024;
 /// Delivery pauses while the terminal has this much left to render, which
@@ -29,7 +32,7 @@ pub struct Size {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Exit {
-    /// The remote program ended.
+    /// The program ended.
     Finished { code: Option<u32> },
     /// The connection went away under it.
     Lost,
@@ -41,12 +44,26 @@ pub trait Screen: Send + 'static {
     fn exited(&mut self, exit: Exit);
 }
 
-enum Input {
+/// Where the output of a program comes from.
+pub(crate) trait Source: Send + 'static {
+    /// Adds what comes next to `batch`. Nothing is lost when the future is
+    /// dropped before it is ready.
+    fn read(&mut self, batch: &mut Vec<u8>) -> impl Future<Output = Progress> + Send;
+}
+
+pub(crate) enum Progress {
+    More,
+    Exited(Exit),
+    /// Nothing will come any more.
+    Over,
+}
+
+pub(crate) enum Input {
     Bytes(Vec<u8>),
     Resize(Size),
 }
 
-/// Handle to a running shell. Dropping it ends the remote program.
+/// Handle to a running shell. Dropping it ends the program.
 pub(crate) struct Shell {
     input: mpsc::UnboundedSender<Input>,
     flow: Arc<Flow>,
@@ -68,16 +85,27 @@ impl Shell {
             None => channel.request_shell(false).await?,
         }
         let (reader, writer) = channel.split();
+        let (shell, input, closed) = Self::attach(reader, screen);
+        tokio::spawn(pump_input(writer, input, closed));
+        Ok(shell)
+    }
+
+    /// Shows the output of a program. Returns what the user types, and a token
+    /// cancelled once the shell is closed.
+    pub fn attach(
+        source: impl Source,
+        screen: impl Screen,
+    ) -> (Self, mpsc::UnboundedReceiver<Input>, CancellationToken) {
         let (input, queue) = mpsc::unbounded_channel();
         let flow = Arc::new(Flow::default());
         let closed = CancellationToken::new();
-        tokio::spawn(pump_input(writer, queue, closed.clone()));
-        tokio::spawn(pump_output(reader, screen, flow.clone(), closed.clone()));
-        Ok(Self {
+        tokio::spawn(pump_output(source, screen, flow.clone(), closed.clone()));
+        let shell = Self {
             input,
             flow,
-            closed,
-        })
+            closed: closed.clone(),
+        };
+        (shell, queue, closed)
     }
 
     pub fn write(&self, bytes: Vec<u8>) {
@@ -152,23 +180,24 @@ async fn pump_input(
 }
 
 async fn pump_output(
-    mut reader: ChannelReadHalf,
+    mut source: impl Source,
     mut screen: impl Screen,
     flow: Arc<Flow>,
     closed: CancellationToken,
 ) {
     let mut exit = Exit::Lost;
     loop {
+        let mut batch = Vec::new();
         let first = tokio::select! {
-            message = reader.wait() => message,
+            progress = source.read(&mut batch) => progress,
             () = closed.cancelled() => return,
         };
-        let (batch, ended) = collect(&mut reader, first, &mut exit);
+        let over = collect(&mut source, first, &mut batch, &mut exit);
         if !batch.is_empty() {
             flow.delivered(batch.len());
             screen.output(batch);
         }
-        if ended {
+        if over {
             screen.exited(exit);
             closed.cancel();
             return;
@@ -180,39 +209,48 @@ async fn pump_output(
     }
 }
 
-/// Merges `first` with everything already waiting, without blocking. Returns
-/// the output gathered and whether the channel is gone.
+/// Adds everything already waiting to `batch`, without blocking. Returns
+/// whether the output is over.
 fn collect(
-    reader: &mut ChannelReadHalf,
-    first: Option<ChannelMsg>,
+    source: &mut impl Source,
+    first: Progress,
+    batch: &mut Vec<u8>,
     exit: &mut Exit,
-) -> (Vec<u8>, bool) {
-    let mut batch = Vec::new();
+) -> bool {
     let mut next = first;
     loop {
         match next {
-            Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. }) => {
-                batch.extend_from_slice(&data);
-            }
-            Some(ChannelMsg::ExitStatus { exit_status }) => {
-                *exit = Exit::Finished {
-                    code: Some(exit_status),
-                };
-            }
-            Some(ChannelMsg::Eof | ChannelMsg::Close | ChannelMsg::ExitSignal { .. })
-                if *exit == Exit::Lost =>
-            {
-                *exit = Exit::Finished { code: None };
-            }
-            Some(_) => {}
-            None => return (batch, true),
+            Progress::More => {}
+            // The end of the output says less than the status before it.
+            Progress::Exited(Exit::Finished { code: None }) if *exit != Exit::Lost => {}
+            Progress::Exited(known) => *exit = known,
+            Progress::Over => return true,
         }
         if batch.len() >= BATCH_BYTES {
-            return (batch, false);
+            return false;
         }
-        match reader.wait().now_or_never() {
-            Some(message) => next = message,
-            None => return (batch, false),
+        match source.read(batch).now_or_never() {
+            Some(progress) => next = progress,
+            None => return false,
+        }
+    }
+}
+
+impl Source for ChannelReadHalf {
+    async fn read(&mut self, batch: &mut Vec<u8>) -> Progress {
+        match self.wait().await {
+            Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. }) => {
+                batch.extend_from_slice(&data);
+                Progress::More
+            }
+            Some(ChannelMsg::ExitStatus { exit_status }) => Progress::Exited(Exit::Finished {
+                code: Some(exit_status),
+            }),
+            Some(ChannelMsg::Eof | ChannelMsg::Close | ChannelMsg::ExitSignal { .. }) => {
+                Progress::Exited(Exit::Finished { code: None })
+            }
+            Some(_) => Progress::More,
+            None => Progress::Over,
         }
     }
 }

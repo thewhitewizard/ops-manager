@@ -3028,13 +3028,14 @@ dependencies = [
 
 [[package]]
 name = "ops-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "futures-util",
  "glob",
  "jiff",
  "ops-demo",
+ "portable-pty",
  "russh",
  "serde",
  "serde_json",
@@ -3043,11 +3044,12 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "windows-version",
 ]
 
 [[package]]
 name = "ops-demo"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "portable-pty",
  "russh",
@@ -3057,7 +3059,7 @@ dependencies = [
 
 [[package]]
 name = "ops-manager"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "ops-core",

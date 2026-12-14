@@ -14,6 +14,7 @@ use crate::{
     connection::Connection,
     disk::{self, Disk},
     docker::{Action, Container, ContainerId, DockerUsage, Engine},
+    local,
     project::{self, NewProject, Project},
     prompt::Absent,
     shell::{Screen, Shell, Size},
@@ -63,7 +64,8 @@ pub(crate) struct Link {
 
 struct OpenShell {
     shell: Shell,
-    _link: Arc<Link>,
+    /// Keeps the connection open, unless the shell is of this computer.
+    _link: Option<Arc<Link>>,
 }
 
 impl Workspace {
@@ -99,9 +101,18 @@ impl Workspace {
         };
         let channel = link.connection.open_channel().await?;
         let shell = Shell::start(channel, command.as_deref(), size, screen).await?;
+        Ok(self.keep(shell, Some(link)))
+    }
+
+    /// Opens a shell of this computer.
+    pub async fn open_local_shell(&self, size: Size, screen: impl Screen) -> Result<ShellId> {
+        Ok(self.keep(local::start(size, screen).await?, None))
+    }
+
+    fn keep(&self, shell: Shell, link: Option<Arc<Link>>) -> ShellId {
         let id = self.next_shell.fetch_add(1, Ordering::Relaxed);
         lock(&self.shells).insert(id, OpenShell { shell, _link: link });
-        Ok(id)
+        id
     }
 
     pub fn write(&self, id: ShellId, bytes: Vec<u8>) {

@@ -2,6 +2,23 @@
 
 use std::collections::HashMap;
 
+/// The language of a shell, as far as quotes go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Syntax {
+    Posix,
+    PowerShell,
+}
+
+impl Syntax {
+    /// Makes the next character an ordinary one.
+    fn escape(self) -> char {
+        match self {
+            Self::Posix => '\\',
+            Self::PowerShell => '`',
+        }
+    }
+}
+
 /// A piece of a script, with the quotes surrounding it.
 enum Piece<'a> {
     Text(&'a str),
@@ -18,7 +35,7 @@ enum Quotes {
 /// Names of the variables of a script, in order of appearance.
 pub fn variables(script: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    for piece in split(script) {
+    for piece in split(script, Syntax::Posix) {
         if let Piece::Variable { name, .. } = piece
             && !names.iter().any(|known| known == name)
         {
@@ -31,19 +48,23 @@ pub fn variables(script: &str) -> Vec<String> {
 /// Replaces variables by their values. A value always reaches the program as
 /// the text that was typed, whatever characters it contains; variables without
 /// a value are left as they are.
-pub fn render(script: &str, values: &HashMap<String, String>) -> String {
-    split(script)
+pub fn render(script: &str, values: &HashMap<String, String>, syntax: Syntax) -> String {
+    split(script, syntax)
         .into_iter()
         .map(|piece| match piece {
             Piece::Text(text) => text.to_owned(),
-            Piece::Variable { name, quotes } => values
-                .get(name)
-                .map_or_else(|| format!("{{{name}}}"), |value| quote(value, quotes)),
+            Piece::Variable { name, quotes } => values.get(name).map_or_else(
+                || format!("{{{name}}}"),
+                |value| match syntax {
+                    Syntax::Posix => quote(value, quotes),
+                    Syntax::PowerShell => quote_for_powershell(value, quotes),
+                },
+            ),
         })
         .collect()
 }
 
-fn split(script: &str) -> Vec<Piece<'_>> {
+fn split(script: &str, syntax: Syntax) -> Vec<Piece<'_>> {
     let mut pieces = Vec::new();
     let mut quotes = Quotes::None;
     let mut text_start = 0;
@@ -51,7 +72,7 @@ fn split(script: &str) -> Vec<Piece<'_>> {
     let mut characters = script.char_indices();
     while let Some((index, character)) = characters.next() {
         match (character, quotes) {
-            ('\\', Quotes::None | Quotes::Double) => {
+            (_, Quotes::None | Quotes::Double) if character == syntax.escape() => {
                 previous = characters.next().map(|(_, escaped)| escaped);
                 continue;
             }
@@ -138,6 +159,39 @@ fn quote(value: &str, quotes: Quotes) -> String {
     }
 }
 
+/// PowerShell takes typographic quotes for ordinary ones.
+fn quote_for_powershell(value: &str, quotes: Quotes) -> String {
+    let single = |c: char| matches!(c, '\'' | '\u{2018}'..='\u{201b}');
+    let double = |c: char| matches!(c, '"' | '\u{201c}'..='\u{201e}');
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_./:\\".contains(c);
+    let mut quoted = String::with_capacity(value.len() + 2);
+    match quotes {
+        Quotes::None if !value.is_empty() && value.chars().all(plain) => quoted.push_str(value),
+        Quotes::None => {
+            quoted.push('\'');
+            quoted.push_str(&quote_for_powershell(value, Quotes::Single));
+            quoted.push('\'');
+        }
+        Quotes::Single => {
+            for character in value.chars() {
+                if single(character) {
+                    quoted.push(character);
+                }
+                quoted.push(character);
+            }
+        }
+        Quotes::Double => {
+            for character in value.chars() {
+                if double(character) || matches!(character, '$' | '`') {
+                    quoted.push('`');
+                }
+                quoted.push(character);
+            }
+        }
+    }
+    quoted
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,7 +205,24 @@ mod tests {
     }
 
     fn rendered(script: &str, value: &str) -> String {
-        render(script, &HashMap::from([("x".to_owned(), value.to_owned())]))
+        render_for(Syntax::Posix, script, value)
+    }
+
+    fn render_for(syntax: Syntax, script: &str, value: &str) -> String {
+        let values = HashMap::from([("x".to_owned(), value.to_owned())]);
+        render(script, &values, syntax)
+    }
+
+    #[test]
+    fn values_stay_a_single_word_in_powershell() {
+        let rendered = |script, value| render_for(Syntax::PowerShell, script, value);
+        assert_eq!(rendered(r"cd C:\work\{x}", "shop"), r"cd C:\work\shop");
+        assert_eq!(rendered("cd {x}", r"C:\my app"), r"cd 'C:\my app'");
+        assert_eq!(rendered("echo {x}", "it's; ls"), "echo 'it''s; ls'");
+        assert_eq!(rendered("echo {x}", "a’; ls"), "echo 'a’’; ls'");
+        assert_eq!(rendered("echo {x}", ""), "echo ''");
+        assert_eq!(rendered(r"echo '\{x}'", "it's $1"), r"echo '\it''s $1'");
+        assert_eq!(rendered(r#"echo "{x}""#, "$a\"b`"), "echo \"`$a`\"b``\"");
     }
 
     #[test]

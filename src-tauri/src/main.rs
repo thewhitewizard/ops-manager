@@ -48,6 +48,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::list_hosts,
             commands::open_shell,
+            commands::open_local_shell,
+            commands::describe_computer,
             commands::write_shell,
             commands::resize_shell,
             commands::acknowledge_output,

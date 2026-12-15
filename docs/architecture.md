@@ -61,6 +61,18 @@ read with `docker inspect` by name: the name stays when Compose creates the cont
 - `Favorites` stores where starred tunnels lead, not the tunnels: the interface matches them with the
   open ones by host and target.
 
+### Checks
+
+`Checks` keeps checks in `checks.json` and their recent answers in memory. Each request is plain
+HTTP/1.1 with `Connection: close`, written by hand: it goes the same way through a socket of this
+computer or a `direct-tcpip` channel of the host. TLS is rustls with ring, and certificates are
+verified by `rustls-platform-verifier`, wrapped to keep the certificate of the server even when it
+is refused, so that its end date is known.
+
+- A check from a host uses the open connection, or opens one with a prompter that declines every
+  question. A host that needs the user is not tried again until it is connected.
+- Every request has 10 seconds in all, connection included, and reads 256 KiB of the answer at most.
+
 ### Files
 
 `Files` keeps one SFTP session for each connection, started when first needed and dropped when it fails.

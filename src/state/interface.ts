@@ -1,5 +1,5 @@
 import { computed, reactive } from "vue";
-import type { Container, ListedCommand, Routine, SavedCommand, TmuxWindow } from "../ipc";
+import type { Check, Container, ListedCommand, Routine, SavedCommand, TmuxWindow } from "../ipc";
 import type { Health } from "../model/containers";
 import type { SessionGroup } from "../model/sessions";
 import { currentQuestion } from "./questions";
@@ -24,6 +24,7 @@ export type Dialog =
   | { type: "launchClaude"; alias: string; folder?: string }
   | { type: "newProject"; alias: string }
   | { type: "newTunnel" }
+  | { type: "editCheck"; check: Check }
   | {
       type: "controlContainers";
       alias: string;

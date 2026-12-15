@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { preferences } from "../state/preferences";
 import { activeHost, activePane, activeStatus } from "../state/workspace";
+import CheckList from "./CheckList.vue";
 import CommandList from "./CommandList.vue";
 import ContainerList from "./ContainerList.vue";
 import FileBrowser from "./FileBrowser.vue";
@@ -19,6 +20,7 @@ const VIEWS = [
   ["tunnels", "Tunnels", "tunnel"],
   ["commands", "Commands", "bookmark"],
   ["routines", "Routines", "clock"],
+  ["checks", "Checks", "pulse"],
 ] as const;
 
 const title = computed(() => VIEWS.find(([view]) => view === preferences.panel)?.[1]);
@@ -49,6 +51,7 @@ const title = computed(() => VIEWS.find(([view]) => view === preferences.panel)?
     <CommandList v-if="preferences.panel === 'commands'" />
     <RoutineList v-else-if="preferences.panel === 'routines'" />
     <TunnelList v-else-if="preferences.panel === 'tunnels'" />
+    <CheckList v-else-if="preferences.panel === 'checks'" />
     <p v-else-if="!activePane?.alias" class="none">
       Open a shell to see the {{ preferences.panel }} of its host.
     </p>

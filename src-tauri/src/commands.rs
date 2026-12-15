@@ -6,6 +6,7 @@ use ops_core::{
     Error, Program, ShellId, Workspace,
     assistant::{Assistant, Outcome},
     broadcast::{Answer, BroadcastId, Broadcasts},
+    checks::{self, Check, CheckId, Checks},
     claude::{Launch, Started},
     commands::{CommandId, Commands, SavedCommand},
     disk::Disk,
@@ -466,6 +467,31 @@ pub fn script_variables(script: String) -> Vec<String> {
 pub fn render_script(script: String, values: HashMap<String, String>, local: bool) -> String {
     let syntax = if local { local::SYNTAX } else { Syntax::Posix };
     script::render(&script, &values, syntax)
+}
+
+#[tauri::command]
+pub fn list_checks(checks: State<Arc<Checks>>) -> Result<Vec<checks::Status>> {
+    Ok(checks.list()?)
+}
+
+#[tauri::command]
+pub fn save_check(checks: State<Arc<Checks>>, check: Check) -> Result<CheckId> {
+    Ok(checks.save(check)?)
+}
+
+#[tauri::command]
+pub fn delete_check(checks: State<Arc<Checks>>, id: CheckId) -> Result<()> {
+    Ok(checks.delete(id)?)
+}
+
+#[tauri::command]
+pub fn enable_check(checks: State<Arc<Checks>>, id: CheckId, enabled: bool) -> Result<()> {
+    Ok(checks.enable(id, enabled)?)
+}
+
+#[tauri::command]
+pub async fn run_check(checks: State<'_, Arc<Checks>>, id: CheckId) -> Result<()> {
+    Ok(checks.run_now(id).await?)
 }
 
 #[tauri::command]

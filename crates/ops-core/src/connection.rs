@@ -7,7 +7,7 @@ use std::{
 };
 
 use russh::{
-    Channel, ChannelMsg, ChannelOpenFailure, ChannelReadHalf, ChannelWriteHalf,
+    Channel, ChannelMsg, ChannelOpenFailure, ChannelReadHalf, ChannelStream, ChannelWriteHalf,
     client::{self, Handle, Msg},
     keys::{HashAlg, PublicKeyOrCertificate},
 };
@@ -181,6 +181,20 @@ impl Connection {
 
     /// Connects to an address the host can reach.
     pub async fn open_tcp(&self, address: &str, port: u16) -> Result<TcpChannel> {
+        let (reader, writer) = self.open_direct(address, port).await?.split();
+        Ok(TcpChannel {
+            reader,
+            output: Box::pin(writer.make_writer()),
+            _closing: CloseOnDrop(Some(writer)),
+        })
+    }
+
+    /// Connects to an address the host can reach, for a short exchange.
+    pub async fn open_stream(&self, address: &str, port: u16) -> Result<ChannelStream<Msg>> {
+        Ok(self.open_direct(address, port).await?.into_stream())
+    }
+
+    async fn open_direct(&self, address: &str, port: u16) -> Result<Channel<Msg>> {
         let opening = self
             .handle
             .channel_open_direct_tcpip(address, port.into(), "127.0.0.1", 0);
@@ -189,14 +203,7 @@ impl Connection {
             () = self.closed() => return Err(Error::Interrupted),
         };
         match answer {
-            Ok(Ok(channel)) => {
-                let (reader, writer) = channel.split();
-                Ok(TcpChannel {
-                    reader,
-                    output: Box::pin(writer.make_writer()),
-                    _closing: CloseOnDrop(Some(writer)),
-                })
-            }
+            Ok(Ok(channel)) => Ok(channel),
             Ok(Err(russh::Error::ChannelOpenFailure(reason))) => Err(Error::Tunnel(match reason {
                 ChannelOpenFailure::AdministrativelyProhibited => {
                     "This server does not allow tunnels (AllowTcpForwarding in its \

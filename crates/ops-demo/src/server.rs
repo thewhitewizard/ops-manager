@@ -427,14 +427,34 @@ async fn respond(channel: Channel<Msg>, reply: Reply) {
 }
 
 /// Answers one HTTP request with the name of the container.
+/// Answers like the web page of a container, and its health page.
 async fn greet(channel: Channel<Msg>, name: &str) {
     let mut stream = channel.into_stream();
-    if !matches!(stream.read(&mut [0; 4096]).await, Ok(1..)) {
+    let mut request = [0; 4096];
+    let Ok(read @ 1..) = stream.read(&mut request).await else {
         return;
-    }
-    let page = format!("<!doctype html><title>{name}</title><h1>{name}</h1>");
+    };
+    let request = String::from_utf8_lossy(&request[..read]);
+    let path = request.split(' ').nth(1).unwrap_or("/");
+    let (status, kind, page) = match path.starts_with("/health") {
+        true if docker::is_unhealthy(name) => (
+            "503 Service Unavailable",
+            "application/json",
+            r#"{"status":"unhealthy","database":"timeout"}"#.to_owned(),
+        ),
+        true => (
+            "200 OK",
+            "application/json",
+            r#"{"status":"ok"}"#.to_owned(),
+        ),
+        false => (
+            "200 OK",
+            "text/html",
+            format!("<!doctype html><title>{name}</title><h1>{name}</h1>"),
+        ),
+    };
     let answer = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
          Connection: close\r\n\r\n{page}",
         page.len()
     );

@@ -4,13 +4,15 @@
 //! connection per host, and the shells multiplexed on those connections. It also
 //! opens shells of this computer, described by [`local`].
 //! [`commands`] and [`routines`] hold what the user saved to run later,
-//! [`broadcast`] runs a command on several hosts at once, and
+//! [`broadcast`] runs a command on several hosts at once, [`checks`] asks
+//! web services whether they are well, and
 //! [`assistant`] talks to Claude about a host. [`tunnel`] brings remote ports to
 //! this computer, and [`transfer`] copies files.
 
 pub mod assistant;
 mod auth;
 pub mod broadcast;
+pub mod checks;
 pub mod claude;
 pub mod commands;
 mod connection;

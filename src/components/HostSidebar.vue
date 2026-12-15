@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { hostAlert } from "../model/checks";
 import { isMac } from "../shortcuts";
+import { checkList, now } from "../state/checks";
 import { hostList, matchComputer, matchHosts, type Destination } from "../state/hosts";
 import { openMenu } from "../state/interface";
 import { preferences } from "../state/preferences";
@@ -21,6 +23,17 @@ const openShells = computed(() => {
     counts.set(pane.alias, (counts.get(pane.alias) ?? 0) + 1);
   }
   return counts;
+});
+
+/** What checks sent from each host say, when something is wrong. */
+const alerts = computed(() => {
+  const alerts = new Map<string, NonNullable<ReturnType<typeof hostAlert>>>();
+  const aliases = new Set(checkList.checks.flatMap(({ from }) => (from ? [from] : [])));
+  for (const alias of aliases) {
+    const alert = hostAlert(checkList.checks, alias, now.value);
+    if (alert) alerts.set(alias, alert);
+  }
+  return alerts;
 });
 
 function openFirst() {
@@ -82,10 +95,19 @@ function moveSelection(event: KeyboardEvent) {
             @keydown.enter.prevent="openHost(host.alias)"
             @contextmenu="showMenu($event, host)"
           >
-            <span class="light" :class="{ good: openShells.has(host.alias) }" />
+            <span
+              class="light"
+              :class="alerts.get(host.alias)?.health ?? { good: openShells.has(host.alias) }"
+            />
             <span class="names">
               <span class="alias truncate">{{ host.alias }}</span>
-              <span class="address truncate">{{ host.detail }}</span>
+              <span
+                v-if="alerts.has(host.alias)"
+                class="address truncate"
+                :class="alerts.get(host.alias)!.health"
+                >{{ alerts.get(host.alias)!.text }}</span
+              >
+              <span v-else class="address truncate">{{ host.detail }}</span>
             </span>
             <span v-if="(openShells.get(host.alias) ?? 0) > 1" class="count">
               {{ openShells.get(host.alias) }}
@@ -199,5 +221,9 @@ ul + ul {
 
 .bad {
   color: var(--bad);
+}
+
+.address.busy {
+  color: var(--warn);
 }
 </style>

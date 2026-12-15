@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AssistantPanel from "./components/AssistantPanel.vue";
+import CheckEditor from "./components/CheckEditor.vue";
 import CommandEditor from "./components/CommandEditor.vue";
 import CommandPalette from "./components/CommandPalette.vue";
 import ContextMenu from "./components/ContextMenu.vue";
@@ -73,6 +74,7 @@ import { tabs } from "./state/workspace";
       />
       <NewProject v-else-if="overlay.dialog.type === 'newProject'" :alias="overlay.dialog.alias" />
       <NewTunnel v-else-if="overlay.dialog.type === 'newTunnel'" />
+      <CheckEditor v-else-if="overlay.dialog.type === 'editCheck'" :check="overlay.dialog.check" />
       <ControlContainers
         v-else-if="overlay.dialog.type === 'controlContainers'"
         :alias="overlay.dialog.alias"

@@ -16,7 +16,8 @@ const defaults = {
   assistantWidth: 380,
   diskDetails: false,
   remoteControl: true,
-  panel: "containers" as "containers" | "files" | "sessions" | "tunnels" | "commands" | "routines",
+  panel: "containers" as
+    "containers" | "files" | "sessions" | "tunnels" | "commands" | "routines" | "checks",
   fontSize: FONT_SIZES.initial,
 };
 

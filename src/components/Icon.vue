@@ -21,6 +21,7 @@ const SHAPES = {
   more: "M3.5 8h.01M8 8h.01M12.5 8h.01",
   panel: "M2.5 3.5h11v9h-11zM9.5 3.5v9",
   play: "M5 3.5l7.5 4.5L5 12.5z",
+  pulse: "M1.5 8.5h3l1.6-4 3.3 7.5 1.6-3.5h3.5",
   plus: "M8 3.5v9M3.5 8h9",
   refresh: "M13 8a5 5 0 1 1-1.6-3.7M13 2.5v2.8h-2.8",
   right: "M6.5 4l4 4-4 4",

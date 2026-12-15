@@ -219,6 +219,39 @@ export type Schedule =
   /** `at` is a time of the day; day 1 is Monday. */
   | { type: "days"; at: string; days: number[] };
 
+/** A web address asked again and again whether it is well. */
+export interface Check {
+  /** Zero for a check that is not saved yet. */
+  id: number;
+  /** Empty to name it after its address. */
+  name: string;
+  url: string;
+  /** The host the request leaves from, or this computer. */
+  from: string | null;
+  /** The status code to expect; any below 400 will do otherwise. */
+  expect: number | null;
+  /** Text the answer has to contain, if any. */
+  containing: string;
+  /** Seconds between two requests. */
+  every: number;
+  enabled: boolean;
+}
+
+export type CheckState = "pending" | "up" | "down" | "waiting" | "paused";
+
+export interface CheckStatus extends Check {
+  state: CheckState;
+  /** Why it is down or waiting. */
+  problem: string | null;
+  code: number | null;
+  millis: number | null;
+  /** Recent response times, oldest first; null for a request that failed. */
+  history: (number | null)[];
+  /** When the certificate of the server expires. */
+  certificate: string | null;
+  checked: string | null;
+}
+
 export interface Routine {
   /** Zero for a routine that is not saved yet. */
   id: number;
@@ -537,6 +570,31 @@ export function renderScript(
   values: Record<string, string>,
 ): Promise<string> {
   return invoke("render_script", { script, values, local: alias === THIS_COMPUTER });
+}
+
+export function listChecks(): Promise<CheckStatus[]> {
+  return invoke("list_checks");
+}
+
+export function saveCheck(check: Check): Promise<number> {
+  return invoke("save_check", { check });
+}
+
+export function deleteCheck(id: number): Promise<void> {
+  return invoke("delete_check", { id });
+}
+
+export function enableCheck(id: number, enabled: boolean): Promise<void> {
+  return invoke("enable_check", { id, enabled });
+}
+
+/** Resolves once the answer is in. */
+export function runCheck(id: number): Promise<void> {
+  return invoke("run_check", { id });
+}
+
+export function onChecksChanged(handler: () => void): Promise<UnlistenFn> {
+  return listen("checks-changed", handler);
 }
 
 export function listRoutines(): Promise<RoutineStatus[]> {

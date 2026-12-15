@@ -72,6 +72,9 @@ pub enum Error {
     #[error("{0}")]
     Tunnel(String),
 
+    #[error("{0}")]
+    Check(String),
+
     #[error("The shell could not start: {0}")]
     LocalShell(String),
 

@@ -7,10 +7,11 @@ mod questions;
 use std::{error::Error, path::PathBuf, sync::Arc};
 
 use ops_core::{
-    HostKeyStore, Workspace, assistant::Assistant, broadcast::Broadcasts, commands::Commands,
-    favorites::Favorites, routines::Routines, transfer::Transfers, tunnel::Tunnels,
+    HostKeyStore, Workspace, assistant::Assistant, broadcast::Broadcasts, checks::Checks,
+    commands::Commands, favorites::Favorites, routines::Routines, transfer::Transfers,
+    tunnel::Tunnels,
 };
-use tauri::{App, Manager, RunEvent, WindowEvent};
+use tauri::{App, Emitter, Manager, RunEvent, WindowEvent};
 use tracing_subscriber::EnvFilter;
 
 use crate::{
@@ -26,6 +27,9 @@ const DATA_VARIABLE: &str = "OPS_MANAGER_DATA_DIR";
 const RESULTS_VARIABLE: &str = "OPS_MANAGER_RESULTS_DIR";
 /// Overrides where files are downloaded.
 const DOWNLOADS_VARIABLE: &str = "OPS_MANAGER_DOWNLOADS_DIR";
+
+/// Checks or their state changed.
+const CHECKS_CHANGED: &str = "checks-changed";
 
 /// Where files are downloaded, unless the user chooses.
 pub struct Downloads(PathBuf);
@@ -95,6 +99,11 @@ fn main() {
             commands::delete_command,
             commands::script_variables,
             commands::render_script,
+            commands::list_checks,
+            commands::save_check,
+            commands::delete_check,
+            commands::enable_check,
+            commands::run_check,
             commands::list_routines,
             commands::save_routine,
             commands::delete_routine,
@@ -154,6 +163,10 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
     let workspace = Arc::new(Workspace::new(config, host_keys, Arc::new(prompter)));
     let observer = Arc::new(RoutineObserver(app.handle().clone()));
     let routines = Arc::new(Routines::new(&data, results, workspace.clone(), observer));
+    let handle = app.handle().clone();
+    let checks = Arc::new(Checks::new(&data, workspace.clone(), move || {
+        let _ = handle.emit(CHECKS_CHANGED, ());
+    }));
     app.manage(Tunnels::new(workspace.clone()));
     app.manage(Transfers::new(workspace.clone()));
     app.manage(Downloads(downloads));
@@ -163,8 +176,10 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
     app.manage(Commands::new(&data));
     app.manage(Favorites::new(&data));
     app.manage(routines.clone());
+    app.manage(checks.clone());
     lifecycle::create_tray(app)?;
     tauri::async_runtime::spawn(routines.follow_schedules());
+    tauri::async_runtime::spawn(checks.follow());
     Ok(())
 }
 

@@ -32,6 +32,8 @@ to macOS and Linux, but neither has been tried yet.
 - **Creates projects** on your hosts: a folder under git, a GitHub repository if you want one, and
   Claude started in it.
 - **Shows CPU and memory** of the host you are on, at a glance.
+- **Checks web services** again and again, from your computer or from a host, and warns before a
+  certificate ends.
 - **Shows disk space**, and how much of it goes to Docker images, volumes and build cache. A disk
   over 80% full stays in sight.
 - **Runs saved commands** in the shell you are in, asking for the parts that change.
@@ -95,6 +97,26 @@ your browser. For a database, the Tunnels view gives the local address to use, s
 - A download left paused for long is cut, as it would freeze the shells of the same host.
 - Tunnels close with the window. Star one to keep it: it then opens again in one click, from the
   Tunnels view or the status bar.
+
+### Checks
+
+The **Checks** view asks web addresses whether they answer as they should. With **+**, give an
+address and where the request leaves from:
+
+- **This computer**, for a public site, as a browser would.
+- **A host**, through its SSH connection: `localhost` is then the host itself, so a service it does
+  not publish can be checked, such as `http://localhost:8080/health`.
+
+A check passes when the status code is below 400, or the one you expect, and when the answer
+contains the text you ask for, if any. The certificate of an `https` address is read each time: its
+days left show in the list, in amber below 21 days and in red below 7. A host whose checks fail turns
+red in the host list, and the status bar says what is wrong.
+
+- Checks run while the app is open. Redirections are not followed: their code is the answer.
+- A check from a host never asks for a password on its own. When the host needs one, the check waits
+  until you open a shell on it, or press **Check now**.
+- Certificates are trusted as Windows trusts them. A self-signed one shows as not trusted, with its
+  end date all the same.
 
 ### Status bar
 

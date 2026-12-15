@@ -7,6 +7,7 @@ import { installShortcuts } from "./shortcuts";
 import { refreshCommands } from "./state/commands";
 import { loadComputer, refreshHosts } from "./state/hosts";
 import { listenForQuestions } from "./state/questions";
+import { followChecks } from "./state/checks";
 import { followRoutines } from "./state/routines";
 import { followTheme } from "./state/theme";
 import { FONT_NAME } from "./terminal/theme";
@@ -18,6 +19,7 @@ void loadComputer();
 void refreshHosts();
 void refreshCommands();
 void followRoutines();
+void followChecks();
 window.addEventListener("focus", () => void refreshHosts());
 
 // Terminals measure their cells once: the font has to be there first.

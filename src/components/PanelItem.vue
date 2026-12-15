@@ -25,6 +25,7 @@ const emit = defineEmits<{ open: []; menu: [event: MouseEvent] }>();
       <span class="truncate">{{ name }}</span>
       <span class="detail truncate" :class="{ code }">{{ detail }}</span>
     </div>
+    <slot name="aside" />
     <span class="actions" @dblclick.stop><slot name="actions" /></span>
   </li>
 </template>

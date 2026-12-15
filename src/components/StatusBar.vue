@@ -2,6 +2,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { computed, onMounted, ref, watch } from "vue";
 import { pingHost, THIS_COMPUTER, type RoutineStatus } from "../ipc";
+import { summarize as summarizeChecks } from "../model/checks";
 import { describeShare, fullness, usedShare } from "../model/disks";
 import { failuresOf } from "../model/routines";
 import { isActive, summarize } from "../model/transfers";
@@ -9,6 +10,7 @@ import { healthOf } from "../model/tunnels";
 import { describeTaken, takenShare } from "../model/usage";
 import { openPalette } from "../shortcuts";
 import { refreshDisks, storageOf } from "../state/disks";
+import { checkList, now } from "../state/checks";
 import { computer } from "../state/hosts";
 import { openMenu } from "../state/interface";
 import { preferences, showPanel } from "../state/preferences";
@@ -116,6 +118,8 @@ const failedRoutines = computed(() =>
   ),
 );
 
+const checks = computed(() => summarizeChecks(checkList.checks, now.value));
+
 const transfers = computed(() => {
   const { transfers } = transferList;
   const failed =
@@ -209,6 +213,17 @@ function showTunnels(event: MouseEvent) {
     >
       <Icon name="clock" />
       <span class="truncate">{{ failedRoutines }}</span>
+    </button>
+    <button
+      v-if="checks"
+      type="button"
+      :class="checks.health === 'bad' ? 'critical' : 'high'"
+      title="Show the checks"
+      @mousedown.prevent
+      @click="showPanel('checks')"
+    >
+      <Icon name="pulse" />
+      <span class="truncate">{{ checks.text }}</span>
     </button>
     <button
       v-if="places.length"

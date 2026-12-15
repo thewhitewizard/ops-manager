@@ -247,6 +247,13 @@ pub fn service_at(host: &str, port: u32) -> Option<&'static str> {
     found.map(|(_, container)| container.name)
 }
 
+/// Whether a container says it is not well.
+pub fn is_unhealthy(name: &str) -> bool {
+    CONTAINERS
+        .iter()
+        .any(|container| container.name == name && container.status.contains("(unhealthy)"))
+}
+
 /// The containers named in a command line, by name or identifier.
 fn named(arguments: &str) -> impl Iterator<Item = usize> {
     (0..CONTAINERS.len()).filter(move |index| {

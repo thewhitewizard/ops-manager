@@ -198,6 +198,8 @@ Splitting or closing a pane therefore never recreates the other terminals.
 
 Colours are variables in `styles/base.css`, with a second set for the light theme; those of the shells are
 in `terminal/theme.ts`, as xterm cannot read the former. A test checks that text stays readable.
+The colours of tabs are in `model/colours.ts`, which writes their names in dark or light, whichever
+reads better; a test checks each of them.
 
 ## Adding to it
 

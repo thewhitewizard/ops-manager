@@ -36,11 +36,17 @@ export type Dialog =
   | { type: "confirmBroadcast"; script: string; hosts: string[]; confirm: () => void }
   | { type: "closeWindow"; alias: string; window: TmuxWindow };
 
+/** Colours offered above the items of a menu. */
+export interface MenuColours {
+  current?: string;
+  choose: (colour: string) => void;
+}
+
 /** Transient interface state: what is open on top of the workspace. */
 export const overlay = reactive({
   palette: null as "hosts" | "commands" | null,
   dialog: null as Dialog | null,
-  menu: null as { x: number; y: number; items: MenuItem[] } | null,
+  menu: null as { x: number; y: number; items: MenuItem[]; colours?: MenuColours } | null,
   /** Pane whose find bar is open. */
   searchingPane: null as number | null,
 });
@@ -50,7 +56,7 @@ export const covered = computed(
   () => overlay.palette !== null || overlay.dialog !== null || currentQuestion.value !== undefined,
 );
 
-export function openMenu(event: MouseEvent, items: MenuItem[]) {
+export function openMenu(event: MouseEvent, items: MenuItem[], colours?: MenuColours) {
   event.preventDefault();
-  overlay.menu = { x: event.clientX, y: event.clientY, items };
+  overlay.menu = { x: event.clientX, y: event.clientY, items, colours };
 }

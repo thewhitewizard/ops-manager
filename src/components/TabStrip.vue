@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
+import { inkOn } from "../model/colours";
 import { panesOf } from "../model/layout";
+import { openMenu } from "../state/interface";
 import {
   activateTab,
   activeTab,
   closeTab,
+  colourTab,
   moveTab,
   paneOf,
   tabs,
@@ -79,6 +82,19 @@ function press(event: PointerEvent, tab: Tab) {
   window.addEventListener("pointercancel", stop);
 }
 
+function showMenu(event: MouseEvent, tab: Tab) {
+  openMenu(
+    event,
+    [
+      ...(tab.colour
+        ? [{ label: "Reset colour", action: () => colourTab(tab.id, undefined) }]
+        : []),
+      { label: "Close tab", action: () => closeTab(tab.id) },
+    ],
+    { current: tab.colour, choose: (colour) => colourTab(tab.id, colour) },
+  );
+}
+
 function scroll(event: WheelEvent) {
   strip.value?.scrollBy({ left: event.deltaY || event.deltaX });
 }
@@ -90,7 +106,8 @@ function scroll(event: WheelEvent) {
       v-for="{ tab, pane, label, hint, others } in items"
       :key="tab.id"
       class="tab"
-      :class="[pane.status, { active: tab.id === activeTab?.id }]"
+      :class="[pane.status, { active: tab.id === activeTab?.id, coloured: tab.colour }]"
+      :style="tab.colour && { background: tab.colour, color: inkOn(tab.colour) }"
       role="tab"
       tabindex="0"
       :aria-selected="tab.id === activeTab?.id"
@@ -99,6 +116,7 @@ function scroll(event: WheelEvent) {
       @keydown.enter="activateTab(tab.id)"
       @mousedown.prevent
       @auxclick.middle="closeTab(tab.id)"
+      @contextmenu="showMenu($event, tab)"
     >
       <Icon class="kind" :name="ICONS[pane.content.type]" />
       <span class="truncate">{{ label }}</span>
@@ -178,6 +196,31 @@ function scroll(event: WheelEvent) {
 .tab:hover .close,
 .tab.active .close {
   display: grid;
+}
+
+/* Its own colour says which tab it is; a ring says which one is active. */
+.tab.coloured:not(.active) {
+  opacity: 0.72;
+}
+
+.tab.coloured:hover {
+  opacity: 1;
+}
+
+.tab.coloured.active {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.coloured .kind,
+.coloured .others,
+.coloured .close {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.coloured.ended .kind {
+  color: inherit;
+  opacity: 0.4;
 }
 
 @keyframes breathe {

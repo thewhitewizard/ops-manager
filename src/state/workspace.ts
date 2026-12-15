@@ -48,6 +48,8 @@ export interface Tab {
   id: number;
   layout: Layout;
   activePane: number;
+  /** Background of its name, to tell it apart. */
+  colour?: string;
 }
 
 /** Where a new terminal goes. */
@@ -233,6 +235,11 @@ export function moveFocus(direction: Direction) {
   const tab = activeTab.value;
   const target = tab && neighbour(tab.layout, tab.activePane, direction);
   if (tab && target !== null && target !== undefined) tab.activePane = target;
+}
+
+export function colourTab(id: number, colour: string | undefined) {
+  const tab = state.tabs.find((candidate) => candidate.id === id);
+  if (tab) tab.colour = colour;
 }
 
 export function moveTab(id: number, position: number) {

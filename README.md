@@ -112,6 +112,9 @@ The sun or moon next to the version switches between dark and light. Right-click
 The light theme uses the tones of paper instead of white, to be easy on the eyes. Shells follow, even
 those already open.
 
+Right-click a tab to give it one of 16 colours, and tell production from staging at a glance. The
+colour lasts as long as the tab.
+
 ![The light theme](docs/light.png)
 
 ### Commands

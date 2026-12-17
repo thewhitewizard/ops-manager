@@ -8,6 +8,7 @@ import { openMenu } from "../state/interface";
 import { preferences } from "../state/preferences";
 import { activePane, isTerminal, openBroadcast, openHost, panes } from "../state/workspace";
 import AppLogo from "./AppLogo.vue";
+import DatabaseList from "./DatabaseList.vue";
 import IconButton from "./IconButton.vue";
 import ResizeHandle from "./ResizeHandle.vue";
 
@@ -119,6 +120,7 @@ function moveSelection(event: KeyboardEvent) {
     <p v-if="hostList.error" class="note bad">{{ hostList.error }}</p>
     <p v-else-if="query && !groups.length" class="note">No host matches “{{ query }}”.</p>
     <p v-for="warning in hostList.warnings" :key="warning" class="note">{{ warning }}</p>
+    <DatabaseList />
     <ResizeHandle
       v-model="preferences.sidebarWidth"
       edge="right"
@@ -163,8 +165,8 @@ h1 {
 }
 
 .hosts {
-  flex: 1;
-  min-height: 0;
+  flex: 0 1 auto;
+  min-height: 64px;
   padding: 0 8px 8px;
   overflow-y: auto;
 }

@@ -3,13 +3,14 @@
 mod commands;
 mod lifecycle;
 mod questions;
+mod vault;
 
 use std::{error::Error, path::PathBuf, sync::Arc};
 
 use ops_core::{
     HostKeyStore, Workspace, assistant::Assistant, broadcast::Broadcasts, checks::Checks,
-    commands::Commands, favorites::Favorites, routines::Routines, transfer::Transfers,
-    tunnel::Tunnels,
+    commands::Commands, database::Databases, favorites::Favorites, routines::Routines,
+    transfer::Transfers, tunnel::Tunnels,
 };
 use tauri::{App, Emitter, Manager, RunEvent, WindowEvent};
 use tracing_subscriber::EnvFilter;
@@ -17,6 +18,7 @@ use tracing_subscriber::EnvFilter;
 use crate::{
     lifecycle::RoutineObserver,
     questions::{Questions, WindowPrompter},
+    vault::Keychain,
 };
 
 /// Points at another SSH configuration, for instance the demo hosts.
@@ -72,6 +74,20 @@ fn main() {
             commands::list_favorites,
             commands::save_favorite,
             commands::delete_favorite,
+            commands::list_databases,
+            commands::save_database,
+            commands::delete_database,
+            commands::test_database,
+            commands::find_databases,
+            commands::open_database,
+            commands::close_database,
+            commands::run_sql,
+            commands::cancel_sql,
+            commands::list_schemas,
+            commands::list_names,
+            commands::list_objects,
+            commands::list_columns,
+            commands::object_definition,
             commands::ping_host,
             commands::read_usage,
             commands::list_disks,
@@ -137,7 +153,12 @@ fn main() {
 
 fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
     let ssh = app.path().home_dir()?.join(".ssh");
-    let data = match path_variable(DATA_VARIABLE) {
+    let custom_data = path_variable(DATA_VARIABLE);
+    let keychain = match &custom_data {
+        Some(directory) => Keychain::new(format!("Ops Manager ({})", directory.display())),
+        None => Keychain::new("Ops Manager".into()),
+    };
+    let data = match custom_data {
         Some(directory) => directory,
         None => app.path().app_data_dir()?,
     };
@@ -168,6 +189,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
         let _ = handle.emit(CHECKS_CHANGED, ());
     }));
     app.manage(Tunnels::new(workspace.clone()));
+    app.manage(Databases::new(&data, workspace.clone(), Arc::new(keychain)));
     app.manage(Transfers::new(workspace.clone()));
     app.manage(Downloads(downloads));
     app.manage(workspace);

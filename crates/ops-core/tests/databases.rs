@@ -163,7 +163,8 @@ async fn containers_are_found_and_reached_through_their_host() {
         return;
     };
     cluster
-        .run(SUPERUSER, "create table public.books (id int primary key, title text not null); \
+        .run(SUPERUSER, "create table public.books (id serial primary key, title text not null); \
+                         create sequence public.tickets; \
                          create view public.titles as select title from public.books; \
                          create function public.twice(n int) returns int language sql as 'select n * 2'")
         .unwrap();
@@ -194,6 +195,16 @@ async fn containers_are_found_and_reached_through_their_host() {
         .unwrap();
     let session = databases.open(id, None).await.unwrap().session;
 
+    let names = databases.names(session).await.unwrap();
+    let columns: Vec<_> = names
+        .iter()
+        .map(|n| (n.relation.as_str(), n.column.as_str()))
+        .collect();
+    assert_eq!(
+        columns,
+        [("books", "id"), ("books", "title"), ("titles", "title")]
+    );
+
     let schemas = databases.schemas(session).await.unwrap();
     assert_eq!(schemas[0].name, "public");
     let objects = databases.objects(session, "public").await.unwrap();
@@ -202,6 +213,7 @@ async fn containers_are_found_and_reached_through_their_host() {
         kinds,
         [
             ("books", ObjectKind::Table),
+            ("tickets", ObjectKind::Sequence),
             ("titles", ObjectKind::View),
             ("twice", ObjectKind::Function)
         ]
@@ -217,7 +229,9 @@ async fn containers_are_found_and_reached_through_their_host() {
         .await
         .unwrap();
     assert!(
-        table.starts_with("CREATE TABLE public.books (\n    id integer NOT NULL,"),
+        table.starts_with(
+            "CREATE TABLE public.books (\n    id integer DEFAULT nextval('books_id_seq'::regclass) NOT NULL,"
+        ),
         "{table}"
     );
     assert!(
@@ -225,7 +239,7 @@ async fn containers_are_found_and_reached_through_their_host() {
         "{table}"
     );
     let view = databases
-        .definition(session, objects[1].oid, ObjectKind::View)
+        .definition(session, objects[2].oid, ObjectKind::View)
         .await
         .unwrap();
     assert!(
@@ -233,7 +247,7 @@ async fn containers_are_found_and_reached_through_their_host() {
         "{view}"
     );
     let function = databases
-        .definition(session, objects[2].oid, ObjectKind::Function)
+        .definition(session, objects[3].oid, ObjectKind::Function)
         .await
         .unwrap();
     assert!(

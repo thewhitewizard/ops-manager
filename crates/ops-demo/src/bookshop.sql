@@ -121,4 +121,4 @@ create table audit.events (
 insert into audit.events (actor, action)
 values ('deploy', 'migration 42 applied'), ('admin', 'price update');
 
-analyze;
+analyze authors, books, customers, orders, order_items, audit.events;

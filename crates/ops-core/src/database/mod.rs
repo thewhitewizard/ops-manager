@@ -23,7 +23,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use catalog::{Column, Object, ObjectKind, Schema};
+pub use catalog::{Column, Name, Object, ObjectKind, Schema};
 pub use postgres::{Outcome, QueryError, ResultSet};
 
 use crate::{
@@ -288,6 +288,11 @@ impl Databases {
 
     pub async fn schemas(&self, session: SessionId) -> Result<Vec<Schema>> {
         catalog::schemas(&*self.session(session)?.client().await?).await
+    }
+
+    /// Columns of every table and view, for completion.
+    pub async fn names(&self, session: SessionId) -> Result<Vec<Name>> {
+        catalog::names(&*self.session(session)?.client().await?).await
     }
 
     pub async fn objects(&self, session: SessionId, schema: &str) -> Result<Vec<Object>> {

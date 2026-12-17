@@ -23,6 +23,7 @@ const ICONS = {
   tmuxWindow: "session",
   file: "file",
   broadcast: "broadcast",
+  query: "database",
 } as const;
 
 const DRAG_THRESHOLD = 5;

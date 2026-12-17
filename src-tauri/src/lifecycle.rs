@@ -9,6 +9,7 @@ use ops_core::{
     Workspace,
     assistant::Assistant,
     broadcast::Broadcasts,
+    database::Databases,
     routines::{Observer, Outcome, Routine, Routines, Run},
     transfer::Transfers,
     tunnel::Tunnels,
@@ -85,6 +86,7 @@ pub fn stays_open(app: &AppHandle) -> bool {
 pub fn window_closed(app: &AppHandle) {
     app.state::<Arc<Workspace>>().close_shells();
     app.state::<Tunnels>().close_all();
+    app.state::<Databases>().close_all();
     end_transfers(app);
     app.state::<Questions>().cancel_all();
     app.state::<Assistant>().forget_all();

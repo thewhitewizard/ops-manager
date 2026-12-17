@@ -22,6 +22,8 @@ const defaults = {
   assistantVisible: false,
   assistantWidth: 380,
   diskDetails: false,
+  /** Whether the list of databases is unfolded in the sidebar. */
+  databasesOpen: true,
   remoteControl: true,
   panel: "containers" as
     "containers" | "files" | "sessions" | "tunnels" | "commands" | "routines" | "checks",

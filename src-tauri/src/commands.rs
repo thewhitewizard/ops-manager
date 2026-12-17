@@ -9,6 +9,10 @@ use ops_core::{
     checks::{self, Check, CheckId, Checks},
     claude::{Launch, Started},
     commands::{CommandId, Commands, SavedCommand},
+    database::{
+        Candidate, Column, Database, DatabaseId, Databases, Name, Object, ObjectKind, Opened,
+        Outcome as QueryOutcome, Password, Schema, SessionId,
+    },
     disk::Disk,
     docker::{Action, Container, ContainerId, DockerUsage},
     favorites::{Favorite, Favorites},
@@ -55,10 +59,13 @@ impl Serialize for CommandError {
         struct Payload {
             message: String,
             cancelled: bool,
+            /// Whether a database wants a password, or another one.
+            login: bool,
         }
         Payload {
             message: self.0.to_string(),
             cancelled: matches!(self.0, Error::Cancelled),
+            login: matches!(self.0, Error::DatabaseLogin(_)),
         }
         .serialize(serializer)
     }
@@ -212,6 +219,112 @@ pub async fn open_tunnel(
 pub async fn close_tunnel(tunnels: State<'_, Tunnels>, id: TunnelId) -> Result<()> {
     tunnels.close(id);
     Ok(())
+}
+
+#[tauri::command]
+pub fn list_databases(databases: State<Databases>) -> Result<Vec<Database>> {
+    Ok(databases.list()?)
+}
+
+#[tauri::command]
+pub fn save_database(
+    databases: State<Databases>,
+    database: Database,
+    password: Password,
+) -> Result<DatabaseId> {
+    Ok(databases.save(database, password)?)
+}
+
+#[tauri::command]
+pub fn delete_database(databases: State<Databases>, id: DatabaseId) -> Result<()> {
+    Ok(databases.delete(id)?)
+}
+
+/// Says which server answered.
+#[tauri::command]
+pub async fn test_database(
+    databases: State<'_, Databases>,
+    database: Database,
+    password: Option<String>,
+) -> Result<String> {
+    Ok(databases.test(&database, password).await?)
+}
+
+#[tauri::command]
+pub async fn find_databases(
+    databases: State<'_, Databases>,
+    alias: String,
+) -> Result<Vec<Candidate>> {
+    Ok(databases.candidates(&alias).await?)
+}
+
+#[tauri::command]
+pub async fn open_database(
+    databases: State<'_, Databases>,
+    id: DatabaseId,
+    password: Option<String>,
+) -> Result<Opened> {
+    Ok(databases.open(id, password).await?)
+}
+
+#[tauri::command]
+pub fn close_database(databases: State<Databases>, session: SessionId) {
+    databases.close(session);
+}
+
+#[tauri::command]
+pub async fn run_sql(
+    databases: State<'_, Databases>,
+    session: SessionId,
+    sql: String,
+) -> Result<QueryOutcome> {
+    Ok(databases.run(session, &sql).await?)
+}
+
+#[tauri::command]
+pub async fn cancel_sql(databases: State<'_, Databases>, session: SessionId) -> Result<()> {
+    Ok(databases.cancel(session).await?)
+}
+
+#[tauri::command]
+pub async fn list_schemas(
+    databases: State<'_, Databases>,
+    session: SessionId,
+) -> Result<Vec<Schema>> {
+    Ok(databases.schemas(session).await?)
+}
+
+#[tauri::command]
+pub async fn list_names(databases: State<'_, Databases>, session: SessionId) -> Result<Vec<Name>> {
+    Ok(databases.names(session).await?)
+}
+
+#[tauri::command]
+pub async fn list_objects(
+    databases: State<'_, Databases>,
+    session: SessionId,
+    schema: String,
+) -> Result<Vec<Object>> {
+    Ok(databases.objects(session, &schema).await?)
+}
+
+#[tauri::command]
+pub async fn list_columns(
+    databases: State<'_, Databases>,
+    session: SessionId,
+    object: u32,
+) -> Result<Vec<Column>> {
+    Ok(databases.columns(session, object).await?)
+}
+
+#[tauri::command]
+pub async fn object_definition(
+    databases: State<'_, Databases>,
+    session: SessionId,
+    object: u32,
+    kind: ObjectKind,
+) -> Result<String> {
+    Ok(databases.definition(session, object, kind).await?)
 }
 
 #[tauri::command]

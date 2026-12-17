@@ -66,6 +66,29 @@ pub struct Column {
     pub primary: bool,
 }
 
+/// A column of a table or view, for completion.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Name {
+    pub schema: String,
+    pub relation: String,
+    pub column: String,
+}
+
+/// Enough for completion; a database with more is not typed by hand.
+const MAX_NAMES: i64 = 20_000;
+
+const NAMES: &str = "
+    select n.nspname::text, c.relname::text, a.attname::text
+    from pg_attribute a
+    join pg_class c on c.oid = a.attrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind in ('r', 'p', 'v', 'm', 'f')
+      and a.attnum > 0 and not a.attisdropped
+      and n.nspname <> 'information_schema' and n.nspname not like 'pg\\_%'
+      and has_schema_privilege(n.oid, 'USAGE')
+    order by 1, 2, a.attnum
+    limit $1";
+
 const SCHEMAS: &str = "
     select n.nspname::text
     from pg_namespace n
@@ -92,6 +115,10 @@ const OBJECTS: &str = "
       and not exists (
         select from pg_depend d
         where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
+      -- Sequences of identity and serial columns come with their table.
+      and not (c.relkind = 'S' and exists (
+        select from pg_depend d
+        where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype in ('a', 'i')))
     union all
     select p.oid, p.proname::text,
            case p.prokind when 'p' then 'procedure' else 'function' end,
@@ -170,6 +197,18 @@ const SEQUENCE: &str = "
 pub(super) async fn schemas(client: &Client) -> Result<Vec<Schema>> {
     let rows = client.query(SCHEMAS, &[]).await.map_err(failure)?;
     Ok(rows.iter().map(|row| Schema { name: row.get(0) }).collect())
+}
+
+pub(super) async fn names(client: &Client) -> Result<Vec<Name>> {
+    let rows = client.query(NAMES, &[&MAX_NAMES]).await.map_err(failure)?;
+    Ok(rows
+        .iter()
+        .map(|row| Name {
+            schema: row.get(0),
+            relation: row.get(1),
+            column: row.get(2),
+        })
+        .collect())
 }
 
 pub(super) async fn objects(client: &Client, schema: &str) -> Result<Vec<Object>> {

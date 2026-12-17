@@ -23,6 +23,9 @@ to macOS and Linux, but neither has been tried yet.
 - **Copies files and folders** both ways: download them, or drop them on a folder of the host.
 - **Opens tunnels** to the ports of a host or of its containers, published or not: one click and
   Grafana is in your browser.
+- **Queries Postgres databases**, from your computer or through a host, in a container or not, with
+  nothing to publish: browse tables, views and functions, and run SQL. Read only unless you allow
+  writes.
 - **Keeps programs running** in tmux sessions: list them, open them in tabs or splits, create and end
   them. Closing a tab, or losing the connection, leaves them running.
 - **Starts Claude Code** on your hosts, in tmux: a new conversation, a past one, or a Remote Control
@@ -97,6 +100,34 @@ your browser. For a database, the Tunnels view gives the local address to use, s
 - A download left paused for long is cut, as it would freeze the shells of the same host.
 - Tunnels close with the window. Star one to keep it: it then opens again in one click, from the
   Tunnels view or the status bar.
+
+### Databases
+
+The **Databases** section, under the hosts, keeps the Postgres databases you add with **+**:
+
+- **Through** this computer, or a host of your SSH configuration. Through a host, choose one of its
+  containers that run Postgres, found for you with their user and database, or an address the host
+  can reach. Nothing listens on your computer: each connection is an SSH channel, and a container is
+  found by name each time, as Compose gives it a new address when it creates it again.
+- **Read only** unless you allow writes: every transaction then refuses to change data. It guards
+  against mistakes, not against someone determined: `SET` or `BEGIN READ WRITE` lift it.
+- **The password** goes to the keychain of the system (Windows Credential Manager), or is asked for
+  each time Ops Manager starts. Only the user and database name are read from the container, never
+  its password.
+
+Click a database to see its schemas, then its tables, views, functions and sequences; extensions
+are left out. Click a table to see its columns. Double-click one to see its first 100 rows, or a
+function to see its code. Right-click for the rest.
+
+Double-click a database for a query tab. `Ctrl+Enter` runs the selection, or everything, and
+completes table and column names as you type.
+
+- Each statement shows its rows, up to 10,000: past them the query is stopped, rather than bringing
+  millions of rows over the network.
+- An error is underlined where the server found it. Messages from `RAISE NOTICE` show above the
+  rows. **Stop** cancels the query on the server.
+- Double-click a value to read it whole, laid out when it is JSON. Right-click to copy a value, a row,
+  a column, or everything, ready to paste in a spreadsheet.
 
 ### Checks
 
@@ -247,7 +278,10 @@ cargo test        # SSH and Docker tests, against a local server
 ```
 
 `pnpm demo` starts four fake Docker hosts on your machine and prints the two environment variables
-that point Ops Manager at them, so you can work on the app without a real server.
+that point Ops Manager at them, so you can work on the app without a real server. When Postgres is
+installed, it also starts a throwaway server with a bookshop database, behind the `bookshop-db-1`
+containers (user and password `bookshop`); the database tests use one too, and are skipped without
+it. It finds Postgres on the path, where its installer puts it, or in `OPS_DEMO_POSTGRES_BIN`.
 
 [docs/architecture.md](docs/architecture.md) explains how the code is organised. Commits follow
 [Conventional Commits](https://www.conventionalcommits.org).

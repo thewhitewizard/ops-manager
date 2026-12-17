@@ -4,8 +4,9 @@
 src/                 Interface: Vue 3 and xterm.js
 src-tauri/           Desktop shell: exposes the core as commands
 crates/ops-core/     SSH configuration, connections, shells, Docker, commands, routines,
-                     assistant, tunnels, files, copies
-crates/ops-demo/     Local SSH server with a fake Docker engine and files
+                     assistant, tunnels, databases, files, copies
+crates/ops-demo/     Local SSH server with a fake Docker engine and files, and a throwaway
+                     Postgres server when Postgres is installed
 ```
 
 Dependencies go one way: the interface calls `src-tauri`, which calls `ops-core`. The core knows
@@ -60,6 +61,39 @@ read with `docker inspect` by name: the name stays when Compose creates the cont
   it is free on all of them, so a tunnel never hides a local server.
 - `Favorites` stores where starred tunnels lead, not the tunnels: the interface matches them with the
   open ones by host and target.
+
+### Databases
+
+`Databases` keeps saved databases in `databases.json` and their passwords in a `Vault`: the desktop
+shell gives the keychain of the system (`keyring`), with a service of its own for each data folder,
+so test instances never touch the real entries. `Kind` only knows Postgres; another kind of server
+would bring its own session and catalog, and share the rest.
+
+- A session is a `tokio-postgres` client over a stream Ops Manager makes: a socket of this computer,
+  or an SSH channel through a `Route`, the part of tunnels that finds the connection and the
+  address of a container, moved to `route.rs` to be shared. The channel goes through the same
+  copy as tunnels, as a channel nobody reads blocks the whole connection. A client that could not
+  talk through a channel, such as MongoDB's, would get a tunnel instead.
+- The stream is an enum, not a trait object: futures holding `Box<dyn …>` with the TLS connector
+  could not be proven `Send`, which Tauri commands need.
+- Read only is `SET default_transaction_read_only = on` after connecting, not a startup option:
+  connection poolers refuse those.
+- Statements go through the simple protocol: several at once, every value as text, as `psql`
+  shows it. A statement past 10,000 rows, or 64 MiB of text in all, is cancelled on a connection
+  of its own, rather than read to the end over SSH. Values over 64 KiB are cut.
+- Notices are read from the connection while it is driven, and returned with the rows.
+- The catalog leaves out what belongs to extensions. Definitions come from `pg_get_viewdef` and
+  `pg_get_functiondef`; Postgres has nothing for tables, so their `CREATE TABLE` is put together
+  from columns, constraints and indexes.
+- Containers that run Postgres are recognised by their image. `docker inspect` is given a template
+  that prints `POSTGRES_USER` and `POSTGRES_DB` only: the password never leaves the host.
+- A lost connection is opened again when the session is next used, through a route that never asks
+  questions.
+
+The interface keeps one session for the tree of each database, and one for each query pane, closed
+with it. A password typed in the app is kept in memory until it closes. `model/databases.ts` turns
+the positions Postgres gives, in characters, into offsets of the editor, which counts some
+characters twice. The editor is CodeMirror; the grid draws only the rows in view.
 
 ### Checks
 

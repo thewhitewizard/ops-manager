@@ -57,7 +57,104 @@ export interface Favorite {
   scheme: "http" | "https" | null;
 }
 
-/** Sizes are in bytes. */
+export type DatabaseKind = "postgres";
+
+/** Encryption besides SSH: `required` accepts any certificate, as `sslmode=require`. */
+export type DatabaseTls = "off" | "required" | "verified";
+
+/** A database the user saved. */
+export interface Database {
+  /** Zero for one that was never saved. */
+  id: number;
+  name: string;
+  kind: DatabaseKind;
+  /** The host to go through, or null to connect from this computer. */
+  via: string | null;
+  target: TunnelTarget;
+  user: string;
+  /** The name of the user when empty. */
+  database: string;
+  tls: DatabaseTls;
+  /** Whether statements may change something. */
+  writable: boolean;
+  passwordSaved: boolean;
+}
+
+export type DatabasePassword =
+  | { type: "keep" }
+  | { type: "save"; value: string }
+  /** Asked for each time. */
+  | { type: "forget" };
+
+/** A container that looks like a database server. */
+export interface DatabaseCandidate {
+  container: Container;
+  kind: DatabaseKind;
+  port: number;
+  user: string | null;
+  database: string | null;
+}
+
+export interface OpenedDatabase {
+  session: number;
+  /** Such as "PostgreSQL 17.2". */
+  server: string;
+}
+
+export interface ResultSet {
+  /** Empty for statements that return no rows. */
+  columns: string[];
+  /** Values as Postgres writes them; null is NULL. */
+  rows: (string | null)[][];
+  /** Rows returned or changed. */
+  count: number;
+  /** Whether rows were left out. */
+  truncated: boolean;
+}
+
+export interface QueryError {
+  message: string;
+  detail: string | null;
+  hint: string | null;
+  /** Character where the error is, counted from 1 in the text sent. */
+  position: number | null;
+  code: string | null;
+}
+
+export interface QueryOutcome {
+  results: ResultSet[];
+  /** Why the statement after them failed. */
+  error: QueryError | null;
+  notices: string[];
+  /** Whether it was stopped once enough rows were received. */
+  cut: boolean;
+  milliseconds: number;
+}
+
+export type ObjectKind =
+  "table" | "view" | "materializedView" | "foreignTable" | "sequence" | "function" | "procedure";
+
+export interface DatabaseObject {
+  oid: number;
+  name: string;
+  kind: ObjectKind;
+  /** Schema and name, quoted where SQL needs it. */
+  qualified: string;
+  /** What a function takes. */
+  arguments: string | null;
+  /** Estimate of the planner, for tables. */
+  rows: number | null;
+  bytes: number | null;
+}
+
+export interface DatabaseColumn {
+  name: string;
+  dataType: string;
+  nullable: boolean;
+  default: string | null;
+  primary: boolean;
+}
+
 /** Sizes in bytes. */
 export interface Space {
   size: number;
@@ -287,6 +384,8 @@ export interface RoutineStatus extends Routine {
 export interface CommandError {
   message: string;
   cancelled: boolean;
+  /** Whether a database wants a password, or another one. */
+  login?: boolean;
 }
 
 export interface Size {
@@ -380,6 +479,74 @@ export function openTunnel(alias: string, target: TunnelTarget): Promise<Tunnel>
 
 export function closeTunnel(id: number): Promise<void> {
   return invoke("close_tunnel", { id });
+}
+
+export function listDatabases(): Promise<Database[]> {
+  return invoke("list_databases");
+}
+
+export function saveDatabase(database: Database, password: DatabasePassword): Promise<number> {
+  return invoke("save_database", { database, password });
+}
+
+export function deleteDatabase(id: number): Promise<void> {
+  return invoke("delete_database", { id });
+}
+
+/** Connects once and says which server answered. */
+export function testDatabase(database: Database, password: string | null): Promise<string> {
+  return invoke("test_database", { database, password });
+}
+
+export function findDatabases(alias: string): Promise<DatabaseCandidate[]> {
+  return invoke("find_databases", { alias });
+}
+
+export function openDatabase(id: number, password: string | null): Promise<OpenedDatabase> {
+  return invoke("open_database", { id, password });
+}
+
+export function closeDatabase(session: number): Promise<void> {
+  return invoke("close_database", { session });
+}
+
+export function runSql(session: number, sql: string): Promise<QueryOutcome> {
+  return invoke("run_sql", { session, sql });
+}
+
+export function cancelSql(session: number): Promise<void> {
+  return invoke("cancel_sql", { session });
+}
+
+export function listSchemas(session: number): Promise<{ name: string }[]> {
+  return invoke("list_schemas", { session });
+}
+
+/** A column of a table or view, for completion. */
+export interface ColumnName {
+  schema: string;
+  relation: string;
+  column: string;
+}
+
+export function listNames(session: number): Promise<ColumnName[]> {
+  return invoke("list_names", { session });
+}
+
+export function listObjects(session: number, schema: string): Promise<DatabaseObject[]> {
+  return invoke("list_objects", { session, schema });
+}
+
+export function listColumns(session: number, object: number): Promise<DatabaseColumn[]> {
+  return invoke("list_columns", { session, object });
+}
+
+export function objectDefinition(
+  session: number,
+  object: number,
+  kind: ObjectKind,
+): Promise<string> {
+  return invoke("object_definition", { session, object, kind });
 }
 
 export function listFavorites(): Promise<Favorite[]> {

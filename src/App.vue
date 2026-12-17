@@ -14,6 +14,8 @@ import RoutineEditor from "./components/RoutineEditor.vue";
 import CloseWindow from "./components/CloseWindow.vue";
 import ConfirmBroadcast from "./components/ConfirmBroadcast.vue";
 import ControlContainers from "./components/ControlContainers.vue";
+import DatabaseEditor from "./components/DatabaseEditor.vue";
+import DatabasePassword from "./components/DatabasePassword.vue";
 import LaunchClaude from "./components/LaunchClaude.vue";
 import NewProject from "./components/NewProject.vue";
 import NewTunnel from "./components/NewTunnel.vue";
@@ -75,6 +77,17 @@ import { tabs } from "./state/workspace";
       />
       <NewProject v-else-if="overlay.dialog.type === 'newProject'" :alias="overlay.dialog.alias" />
       <NewTunnel v-else-if="overlay.dialog.type === 'newTunnel'" />
+      <DatabaseEditor
+        v-else-if="overlay.dialog.type === 'editDatabase'"
+        :database="overlay.dialog.database"
+      />
+      <DatabasePassword
+        v-else-if="overlay.dialog.type === 'databasePassword'"
+        :key="overlay.dialog.database.id"
+        :database="overlay.dialog.database"
+        :problem="overlay.dialog.problem"
+        :answer="overlay.dialog.answer"
+      />
       <CheckEditor v-else-if="overlay.dialog.type === 'editCheck'" :check="overlay.dialog.check" />
       <AppearanceDialog v-else-if="overlay.dialog.type === 'appearance'" />
       <ControlContainers

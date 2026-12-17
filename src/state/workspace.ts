@@ -1,5 +1,5 @@
 import { computed, reactive } from "vue";
-import { THIS_COMPUTER, type Container, type Program, type WindowRef } from "../ipc";
+import { THIS_COMPUTER, type Container, type Database, type Program, type WindowRef } from "../ipc";
 import {
   neighbour,
   panesOf,
@@ -26,13 +26,23 @@ export interface BroadcastContent {
   script: string;
 }
 
+/** SQL to run on a saved database. */
+export interface QueryContent {
+  type: "query";
+  database: number;
+  /** What the editor starts with. */
+  sql: string;
+  /** Whether to run it at once. */
+  run: boolean;
+}
+
 export type PaneStatus = "connecting" | "open" | "ended";
 
 export interface Pane {
   id: number;
   /** Empty for a broadcast, which is about no host in particular. */
   alias: string;
-  content: Program | FileContent | BroadcastContent;
+  content: Program | FileContent | BroadcastContent | QueryContent;
   /** Name of the container, the tmux window or the file, host name otherwise. */
   title: string;
   status: PaneStatus;
@@ -77,7 +87,7 @@ export const activePane = computed(() => {
 
 /** Whether a pane shows a program, which keeps its connection open. */
 export function isTerminal({ content }: Pane): boolean {
-  return content.type !== "file" && content.type !== "broadcast";
+  return content.type !== "file" && content.type !== "broadcast" && content.type !== "query";
 }
 
 /** The host of the active pane, or nothing when it is on this computer. */
@@ -136,6 +146,12 @@ export function openFile(alias: string, path: string, placement?: Placement) {
   );
   if (shown && !placement) goTo(shown);
   else open({ alias, title: baseName(path), content: { type: "file", path } }, placement ?? "tab");
+}
+
+/** Opens a tab to query a database. */
+export function openQuery(database: Database, sql = "", run = false, placement: Placement = "tab") {
+  const content: QueryContent = { type: "query", database: database.id, sql, run };
+  open({ alias: "", title: database.name, content }, placement);
 }
 
 /** Opens a tab to run a command on several hosts. */

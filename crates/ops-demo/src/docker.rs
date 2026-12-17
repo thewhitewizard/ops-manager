@@ -93,6 +93,14 @@ const CONTAINERS: &[Fixture] = &[
         status: "Up 2 days",
         ports: "4369/tcp, 5671-5672/tcp, 15671-15672/tcp",
     },
+    Fixture {
+        project: "catalog",
+        name: "catalog-mongo-1",
+        image: "mongo:8.0",
+        state: "running",
+        status: "Up 4 days",
+        ports: "27017/tcp",
+    },
 ];
 
 const USAGE: &str = r#"{"Active":"7","Reclaimable":"6.1GB (38%)","Size":"16.2GB","TotalCount":"19","Type":"Images"}
@@ -170,6 +178,11 @@ impl Docker {
                         let name = CONTAINERS[index].name;
                         if is_database(name) {
                             format!("/{name} \"POSTGRES_USER=bookshop\" \"POSTGRES_DB=bookshop\"\n")
+                        } else if is_mongo(name) {
+                            format!(
+                                "/{name} \"MONGO_INITDB_ROOT_USERNAME=catalog\" \
+                                 \"MONGO_INITDB_DATABASE=catalog\"\n"
+                            )
                         } else {
                             format!("/{name}\n")
                         }
@@ -266,6 +279,13 @@ pub fn is_database(name: &str) -> bool {
     CONTAINERS
         .iter()
         .any(|container| container.name == name && container.image.starts_with("postgres:"))
+}
+
+/// Whether a container runs MongoDB.
+pub fn is_mongo(name: &str) -> bool {
+    CONTAINERS
+        .iter()
+        .any(|container| container.name == name && container.image.starts_with("mongo:"))
 }
 
 /// Whether a container says it is not well.

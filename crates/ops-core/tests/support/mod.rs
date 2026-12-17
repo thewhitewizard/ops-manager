@@ -82,15 +82,25 @@ impl Bench {
     }
 
     pub async fn with_password(prompter: Scripted, password: Option<&str>) -> Self {
-        Self::build(prompter, password, None).await
+        Self::build(prompter, password, None, None).await
     }
 
     /// Its `bookshop-db-1` container leads to a Postgres server of this computer.
     pub async fn with_database(prompter: Scripted, postgres: u16) -> Self {
-        Self::build(prompter, None, Some(postgres)).await
+        Self::build(prompter, None, Some(postgres), None).await
     }
 
-    async fn build(prompter: Scripted, password: Option<&str>, postgres: Option<u16>) -> Self {
+    /// Its `catalog-mongo-1` container leads to a MongoDB server of this computer.
+    pub async fn with_mongo(prompter: Scripted, mongo: u16) -> Self {
+        Self::build(prompter, None, None, Some(mongo)).await
+    }
+
+    async fn build(
+        prompter: Scripted,
+        password: Option<&str>,
+        postgres: Option<u16>,
+        mongo: Option<u16>,
+    ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let key = generate_key();
         let key_path = directory.path().join("id");
@@ -107,6 +117,7 @@ impl Bench {
             tmux: true,
             max_sessions: 10,
             postgres,
+            mongo,
         };
         let server = DemoHost::start(options, 0).await.unwrap();
         let config = format!(

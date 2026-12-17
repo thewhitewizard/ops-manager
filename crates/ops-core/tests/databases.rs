@@ -39,6 +39,7 @@ fn direct(port: u16) -> Database {
         },
         user: SUPERUSER.into(),
         database: String::new(),
+        auth_database: String::new(),
         tls: Tls::Off,
         writable: false,
         password_saved: false,
@@ -172,8 +173,17 @@ async fn containers_are_found_and_reached_through_their_host() {
     let databases = databases(&bench);
 
     let found = databases.candidates("web").await.unwrap();
-    let names: Vec<_> = found.iter().map(|c| c.container.name.as_str()).collect();
-    assert_eq!(names, ["bookshop-db-1"]);
+    let names: Vec<_> = found
+        .iter()
+        .map(|c| (c.container.name.as_str(), c.kind))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("bookshop-db-1", Kind::Postgres),
+            ("catalog-mongo-1", Kind::Mongo)
+        ]
+    );
     assert_eq!(found[0].user.as_deref(), Some("bookshop"));
     assert_eq!(found[0].database.as_deref(), Some("bookshop"));
 

@@ -426,7 +426,7 @@ async fn server_version(client: &Client) -> String {
     }
 }
 
-fn shorten(value: &str) -> String {
+pub(super) fn shorten(value: &str) -> String {
     if value.len() <= MAX_VALUE {
         return value.to_owned();
     }

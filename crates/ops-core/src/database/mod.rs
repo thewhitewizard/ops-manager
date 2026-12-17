@@ -6,10 +6,15 @@
 //! Nothing listens on this computer: the connection goes through an SSH
 //! channel. Passwords are kept by a [`Vault`], never in the JSON file.
 //!
-//! Only Postgres is known for now; [`Kind`] leaves room for others.
+//! Postgres and MongoDB are known. The MongoDB driver connects by itself:
+//! through a host, it goes through a port of this computer that only lives as
+//! long as the session (see [`relay`]).
 
 mod catalog;
+mod mongo;
 mod postgres;
+mod relay;
+pub mod shell;
 mod tls;
 
 use std::{
@@ -70,6 +75,17 @@ impl Vault for MemoryVault {
 pub enum Kind {
     #[default]
     Postgres,
+    Mongo,
+}
+
+impl Kind {
+    /// The port its servers listen on, unless told otherwise.
+    pub fn port(self) -> u16 {
+        match self {
+            Self::Postgres => 5432,
+            Self::Mongo => 27017,
+        }
+    }
 }
 
 /// Whether and how the connection is encrypted, besides SSH.
@@ -98,10 +114,15 @@ pub struct Database {
     /// The host to go through, or nothing to connect from this computer.
     pub via: Option<String>,
     pub target: Target,
+    /// May be empty for MongoDB, which can run without logins.
     pub user: String,
-    /// The name of the user when empty, as Postgres does.
+    /// For Postgres, the name of the user when empty. For MongoDB, what `db`
+    /// stands for, `test` when empty, as in the shell.
     #[serde(default)]
     pub database: String,
+    /// For MongoDB, where the user is defined: `admin` when empty.
+    #[serde(default)]
+    pub auth_database: String,
     #[serde(default)]
     pub tls: Tls,
     /// Whether statements may change something. Off by default: every
@@ -118,7 +139,7 @@ impl Database {
         if self.name.trim().is_empty() {
             return Err(Error::Missing("a name"));
         }
-        if self.user.trim().is_empty() {
+        if self.kind == Kind::Postgres && self.user.trim().is_empty() {
             return Err(Error::Missing("a user"));
         }
         self.target.check()?;
@@ -165,6 +186,8 @@ pub struct Candidate {
     /// From the environment of the container; never its password.
     pub user: Option<String>,
     pub database: Option<String>,
+    /// Where a MongoDB user is defined.
+    pub auth_database: Option<String>,
 }
 
 /// What an open session tells about its server.
@@ -176,12 +199,43 @@ pub struct Opened {
     pub server: String,
 }
 
+/// An open session, of either kind.
+#[derive(Clone)]
+enum Session {
+    Postgres(Arc<postgres::Session>),
+    Mongo(Arc<mongo::Session>),
+}
+
+impl Session {
+    async fn open(
+        workspace: &Arc<Workspace>,
+        database: &Database,
+        password: Option<String>,
+    ) -> Result<Self> {
+        Ok(match database.kind {
+            Kind::Postgres => Self::Postgres(Arc::new(
+                postgres::Session::open(workspace, database, password).await?,
+            )),
+            Kind::Mongo => Self::Mongo(Arc::new(
+                mongo::Session::open(workspace, database, password).await?,
+            )),
+        })
+    }
+
+    fn server(&self) -> &str {
+        match self {
+            Self::Postgres(session) => session.server(),
+            Self::Mongo(session) => session.server(),
+        }
+    }
+}
+
 /// The saved databases, in `databases.json`, and the open sessions.
 pub struct Databases {
     file: JsonFile<Vec<Database>>,
     vault: Arc<dyn Vault>,
     workspace: Arc<Workspace>,
-    sessions: Mutex<HashMap<SessionId, Arc<postgres::Session>>>,
+    sessions: Mutex<HashMap<SessionId, Session>>,
     next: AtomicU32,
 }
 
@@ -243,7 +297,7 @@ impl Databases {
             Some(password) => Some(password),
             None => self.saved_password(database)?,
         };
-        let session = postgres::Session::open(&self.workspace, database, password).await?;
+        let session = Session::open(&self.workspace, database, password).await?;
         Ok(session.server().to_owned())
     }
 
@@ -255,10 +309,10 @@ impl Databases {
             Some(password) => Some(password),
             None => self.saved_password(&database)?,
         };
-        let session = postgres::Session::open(&self.workspace, &database, password).await?;
+        let session = Session::open(&self.workspace, &database, password).await?;
         let server = session.server().to_owned();
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        lock(&self.sessions).insert(id, Arc::new(session));
+        lock(&self.sessions).insert(id, session);
         Ok(Opened {
             session: id,
             server,
@@ -276,42 +330,70 @@ impl Databases {
     }
 
     /// Runs one or more statements, and returns the rows of each, up to a
-    /// limit. An error stops the next ones.
-    pub async fn run(&self, session: SessionId, sql: &str) -> Result<Outcome> {
-        self.session(session)?.run(sql).await
+    /// limit. An error stops the next ones. For MongoDB, statements are
+    /// written as in its shell, and documents come back as rows.
+    pub async fn run(&self, session: SessionId, text: &str) -> Result<Outcome> {
+        match self.session(session)? {
+            Session::Postgres(session) => session.run(text).await,
+            Session::Mongo(session) => Ok(session.run(text).await),
+        }
     }
 
     /// Asks the server to stop what runs in a session.
     pub async fn cancel(&self, session: SessionId) -> Result<()> {
-        self.session(session)?.cancel().await
+        match self.session(session)? {
+            Session::Postgres(session) => session.cancel().await,
+            Session::Mongo(session) => {
+                session.cancel();
+                Ok(())
+            }
+        }
     }
 
+    /// Schemas of Postgres, databases of MongoDB.
     pub async fn schemas(&self, session: SessionId) -> Result<Vec<Schema>> {
-        catalog::schemas(&*self.session(session)?.client().await?).await
+        match self.session(session)? {
+            Session::Postgres(session) => catalog::schemas(&*session.client().await?).await,
+            Session::Mongo(session) => session.databases().await,
+        }
     }
 
-    /// Columns of every table and view, for completion.
+    /// Columns of every table and view, or collections, for completion.
     pub async fn names(&self, session: SessionId) -> Result<Vec<Name>> {
-        catalog::names(&*self.session(session)?.client().await?).await
+        match self.session(session)? {
+            Session::Postgres(session) => catalog::names(&*session.client().await?).await,
+            Session::Mongo(session) => session.names().await,
+        }
     }
 
     pub async fn objects(&self, session: SessionId, schema: &str) -> Result<Vec<Object>> {
-        catalog::objects(&*self.session(session)?.client().await?, schema).await
+        match self.session(session)? {
+            Session::Postgres(session) => catalog::objects(&*session.client().await?, schema).await,
+            Session::Mongo(session) => session.collections(schema).await,
+        }
     }
 
+    /// Columns of a table, or indexes of a collection.
     pub async fn columns(&self, session: SessionId, object: u32) -> Result<Vec<Column>> {
-        catalog::columns(&*self.session(session)?.client().await?, object).await
+        match self.session(session)? {
+            Session::Postgres(session) => catalog::columns(&*session.client().await?, object).await,
+            Session::Mongo(session) => session.indexes(object).await,
+        }
     }
 
-    /// The statement that creates an object, as Postgres would write it.
+    /// What creates an object, as its server would write it.
     pub async fn definition(
         &self,
         session: SessionId,
         object: u32,
         kind: ObjectKind,
     ) -> Result<String> {
-        let client = self.session(session)?.client().await?;
-        catalog::definition(&client, object, kind).await
+        match self.session(session)? {
+            Session::Postgres(session) => {
+                catalog::definition(&*session.client().await?, object, kind).await
+            }
+            Session::Mongo(session) => session.definition(object, kind).await,
+        }
     }
 
     /// Containers of a host that look like database servers. Connects to the
@@ -321,28 +403,50 @@ impl Databases {
         let containers = link.engine.containers(&link.connection).await?;
         let found: Vec<_> = containers
             .into_iter()
-            .filter(|container| is_postgres(&container.image))
+            .filter_map(|container| Some((kind_of(&container.image)?, container)))
             .collect();
         let names: Vec<_> = found
             .iter()
-            .filter(|container| container.state == "running")
-            .filter_map(|container| container.name.clone().try_into().ok())
+            .filter(|(_, container)| container.state == "running")
+            .filter_map(|(_, container)| container.name.clone().try_into().ok())
             .collect();
         let settings = link.engine.settings(&link.connection, &names).await?;
         Ok(found
             .into_iter()
-            .map(|container| {
+            .map(|(kind, container)| {
                 let found = settings.get(&container.name);
                 let setting = |name: &str| found.and_then(|found| found.get(name)).cloned();
-                // As the official image does.
-                let user = setting("POSTGRES_USER").or_else(|| found.map(|_| "postgres".into()));
-                let database = setting("POSTGRES_DB").or_else(|| user.clone());
+                let (user, database, auth_database) = match kind {
+                    // As the official image does.
+                    Kind::Postgres => {
+                        let user =
+                            setting("POSTGRES_USER").or_else(|| found.map(|_| "postgres".into()));
+                        let database = setting("POSTGRES_DB").or_else(|| user.clone());
+                        (user, database, None)
+                    }
+                    // The official image makes its user in admin; Bitnami's
+                    // makes one in the database it creates.
+                    Kind::Mongo => match setting("MONGODB_USERNAME") {
+                        Some(user) => {
+                            let database = setting("MONGODB_DATABASE");
+                            (Some(user), database.clone(), database)
+                        }
+                        None => {
+                            let user = setting("MONGO_INITDB_ROOT_USERNAME")
+                                .or_else(|| setting("MONGODB_ROOT_USER"));
+                            let database = setting("MONGO_INITDB_DATABASE")
+                                .or_else(|| setting("MONGODB_DATABASE"));
+                            (user, database, None)
+                        }
+                    },
+                };
                 Candidate {
                     container,
-                    kind: Kind::Postgres,
-                    port: 5432,
+                    kind,
+                    port: kind.port(),
                     user,
                     database,
+                    auth_database,
                 }
             })
             .collect())
@@ -361,7 +465,7 @@ impl Databases {
         self.vault.get(&key(database.id))
     }
 
-    fn session(&self, id: SessionId) -> Result<Arc<postgres::Session>> {
+    fn session(&self, id: SessionId) -> Result<Session> {
         let session = lock(&self.sessions).get(&id).cloned();
         session.ok_or_else(|| Error::Database("This session is closed".into()))
     }
@@ -372,13 +476,17 @@ fn key(id: DatabaseId) -> String {
     format!("database-{id}")
 }
 
-/// Whether an image runs Postgres: the official one or a well-known variant.
-fn is_postgres(image: &str) -> bool {
+/// The kind of server an image runs: the official ones or well-known variants.
+fn kind_of(image: &str) -> Option<Kind> {
     let name = image.rsplit('/').next().unwrap_or(image);
     let name = name.split([':', '@']).next().unwrap_or(name);
-    ["postgres", "postgis", "timescaledb", "pgvector"]
-        .iter()
-        .any(|known| name.contains(known))
+    let postgres = ["postgres", "postgis", "timescaledb", "pgvector"];
+    if postgres.iter().any(|known| name.contains(known)) {
+        return Some(Kind::Postgres);
+    }
+    // Not mongo-express, a web page in front of it.
+    let mongo = name.contains("mongo") && !name.contains("express") && !name.contains("exporter");
+    mongo.then_some(Kind::Mongo)
 }
 
 #[cfg(test)]
@@ -398,6 +506,7 @@ mod tests {
             },
             user: "app".into(),
             database: String::new(),
+            auth_database: String::new(),
             tls: Tls::Off,
             writable: false,
             password_saved: false,
@@ -465,7 +574,7 @@ mod tests {
     }
 
     #[test]
-    fn recognises_postgres_images() {
+    fn recognises_database_images() {
         for image in [
             "postgres:17-alpine",
             "postgis/postgis:16-3.4",
@@ -473,10 +582,33 @@ mod tests {
             "pgvector/pgvector:pg17",
             "docker.io/library/postgres@sha256:abc",
         ] {
-            assert!(is_postgres(image), "{image}");
+            assert_eq!(kind_of(image), Some(Kind::Postgres), "{image}");
         }
-        assert!(!is_postgres("redis:8-alpine"));
-        assert!(!is_postgres("mongo:8"));
+        for image in [
+            "mongo:8",
+            "mongodb/mongodb-community-server:8.0-ubi8",
+            "bitnami/mongodb:7.0",
+            "percona/percona-server-mongodb:7.0",
+        ] {
+            assert_eq!(kind_of(image), Some(Kind::Mongo), "{image}");
+        }
+        for image in [
+            "redis:8-alpine",
+            "mongo-express:1",
+            "percona/mongodb_exporter:0.40",
+        ] {
+            assert_eq!(kind_of(image), None, "{image}");
+        }
+    }
+
+    #[test]
+    fn a_mongo_user_is_optional() {
+        let directory = tempfile::tempdir().unwrap();
+        let (databases, _) = databases(directory.path());
+        let mut mongo = database("catalog");
+        mongo.kind = Kind::Mongo;
+        mongo.user = String::new();
+        assert!(databases.save(mongo, Password::Forget).is_ok());
     }
 
     #[test]

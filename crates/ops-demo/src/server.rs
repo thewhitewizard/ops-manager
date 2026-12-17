@@ -271,8 +271,11 @@ impl server::Handler for Client {
     ) -> Result<(), Self::Error> {
         let service = docker::service_at(host, port);
         let (host, port) = match (service, self.options.postgres) {
-            // The real server behind the database container.
+            // The real servers behind the database containers.
             (Some(name), Some(local)) if docker::is_database(name) => ("127.0.0.1", local),
+            (Some(name), _) if docker::is_mongo(name) && self.options.mongo.is_some() => {
+                ("127.0.0.1", self.options.mongo.unwrap_or_default())
+            }
             (Some(name), _) => {
                 reply.accept().await;
                 tokio::spawn(greet(channel, name));

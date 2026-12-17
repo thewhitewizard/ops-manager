@@ -29,7 +29,10 @@ const ACTION_TIMEOUT: Duration = Duration::from_secs(180);
 const SETTINGS: &str = concat!(
     "container inspect --format ",
     r#"'{{.Name}}{{range .Config.Env}}{{$pair := split . "="}}"#,
-    r#"{{if or (eq (index $pair 0) "POSTGRES_USER") (eq (index $pair 0) "POSTGRES_DB")}}"#,
+    r#"{{if or (eq (index $pair 0) "POSTGRES_USER") (eq (index $pair 0) "POSTGRES_DB")"#,
+    r#" (eq (index $pair 0) "MONGO_INITDB_ROOT_USERNAME") (eq (index $pair 0) "MONGO_INITDB_DATABASE")"#,
+    r#" (eq (index $pair 0) "MONGODB_USERNAME") (eq (index $pair 0) "MONGODB_DATABASE")"#,
+    r#" (eq (index $pair 0) "MONGODB_ROOT_USER")}}"#,
     r#" {{json .}}{{end}}{{end}}'"#
 );
 const ADDRESSES: &str = concat!(

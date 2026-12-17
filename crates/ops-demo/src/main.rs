@@ -3,7 +3,7 @@
 use std::{error::Error, fs, path::PathBuf};
 
 use ops_demo::{
-    DemoHost, Login, Options, ShellMode, generate_key,
+    DemoHost, Login, Options, ShellMode, generate_key, mongo,
     postgres::{Cluster, SUPERUSER},
 };
 use russh::keys::ssh_key::LineEnding;
@@ -12,6 +12,8 @@ const FIRST_PORT: u16 = 42200;
 const HOSTS: [&str; 4] = ["atlas", "bookshop-prod", "bookshop-staging", "pi-garage"];
 /// What the user of the bookshop database types: it is all fake.
 const BOOKSHOP_PASSWORD: &str = "bookshop";
+/// The same, for the catalog in MongoDB.
+const CATALOG_PASSWORD: &str = "catalog";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -27,6 +29,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     key.write_openssh_file(&key_path, LineEnding::LF)?;
 
     let database = start_database(&directory.join("postgres"))?;
+    let catalog = start_catalog(&directory.join("mongo")).await?;
     let mut hosts = Vec::new();
     let mut config = String::new();
     for (port, name) in (FIRST_PORT..).zip(HOSTS) {
@@ -39,6 +42,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             // Some servers are stricter than the usual 10.
             max_sessions: if name == "bookshop-staging" { 2 } else { 10 },
             postgres: database.as_ref().map(|cluster| cluster.port),
+            mongo: catalog.as_ref().map(|server| server.port),
         };
         let host = DemoHost::start(options, port).await?;
         config.push_str(&format!(
@@ -65,9 +69,30 @@ async fn main() -> Result<(), Box<dyn Error>> {
         ),
         None => println!("Postgres is not installed: the database containers do not answer."),
     }
+    match &catalog {
+        Some(server) => println!(
+            "The catalog-mongo-1 containers lead to MongoDB on port {}: user catalog, \
+             password {CATALOG_PASSWORD}.",
+            server.port
+        ),
+        None => println!(
+            "mongod is not found (set {}): the catalog-mongo-1 containers do not answer.",
+            mongo::PROGRAM_VARIABLE
+        ),
+    }
     tokio::signal::ctrl_c().await?;
     drop(database);
+    drop(catalog);
     Ok(())
+}
+
+/// A MongoDB server holding the catalog of the bookshop, if `mongod` is found.
+async fn start_catalog(folder: &std::path::Path) -> Result<Option<mongo::Server>, Box<dyn Error>> {
+    let Some(server) = mongo::Server::start(folder, "demo-administrator").await? else {
+        return Ok(None);
+    };
+    server.load_catalog("catalog", CATALOG_PASSWORD).await?;
+    Ok(Some(server))
 }
 
 /// A Postgres server holding the database of the bookshop, if Postgres is

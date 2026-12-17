@@ -6,6 +6,7 @@
 mod disk;
 mod docker;
 pub mod files;
+pub mod mongo;
 pub mod postgres;
 mod pty;
 mod server;
@@ -50,6 +51,8 @@ pub struct Options {
     pub max_sessions: usize,
     /// Port of this computer where the database container really answers.
     pub postgres: Option<u16>,
+    /// The same, for the MongoDB container.
+    pub mongo: Option<u16>,
 }
 
 /// A running server, stopped when dropped.

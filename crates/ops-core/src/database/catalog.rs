@@ -23,6 +23,8 @@ pub enum ObjectKind {
     Sequence,
     Function,
     Procedure,
+    /// Of MongoDB.
+    Collection,
 }
 
 impl ObjectKind {
@@ -255,6 +257,9 @@ pub(super) async fn definition(client: &Client, object: u32, kind: ObjectKind) -
         Ok::<Vec<String>, Error>(rows.iter().map(|row| row.get(0)).collect())
     };
     Ok(match kind {
+        ObjectKind::Collection => {
+            return Err(Error::Database("A collection belongs to MongoDB".into()));
+        }
         ObjectKind::Function | ObjectKind::Procedure => {
             format!("{};\n", text(FUNCTION).await?.trim_end())
         }

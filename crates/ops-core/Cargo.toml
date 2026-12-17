@@ -20,6 +20,10 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+# Without the runtime feature: connections are made by Ops Manager, often
+# through an SSH channel.
+tokio-postgres = { version = "0.7.19", default-features = false }
+tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["ring"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 tracing.workspace = true

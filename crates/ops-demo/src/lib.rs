@@ -6,6 +6,7 @@
 mod disk;
 mod docker;
 pub mod files;
+pub mod postgres;
 mod pty;
 mod server;
 mod tmux;
@@ -47,6 +48,8 @@ pub struct Options {
     pub tmux: bool,
     /// How many sessions may run at once on a connection, as `MaxSessions`.
     pub max_sessions: usize,
+    /// Port of this computer where the database container really answers.
+    pub postgres: Option<u16>,
 }
 
 /// A running server, stopped when dropped.

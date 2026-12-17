@@ -269,12 +269,17 @@ impl server::Handler for Client {
         reply: ChannelOpenHandle,
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
-        if let Some(name) = docker::service_at(host, port) {
-            reply.accept().await;
-            tokio::spawn(greet(channel, name));
-            return Ok(());
-        }
-        let port = port.try_into().unwrap_or(0);
+        let service = docker::service_at(host, port);
+        let (host, port) = match (service, self.options.postgres) {
+            // The real server behind the database container.
+            (Some(name), Some(local)) if docker::is_database(name) => ("127.0.0.1", local),
+            (Some(name), _) => {
+                reply.accept().await;
+                tokio::spawn(greet(channel, name));
+                return Ok(());
+            }
+            (None, _) => (host, port.try_into().unwrap_or(0)),
+        };
         match tokio::net::TcpStream::connect((host, port)).await {
             Ok(mut target) => {
                 reply.accept().await;

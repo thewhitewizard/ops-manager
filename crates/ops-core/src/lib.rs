@@ -7,7 +7,8 @@
 //! [`broadcast`] runs a command on several hosts at once, [`checks`] asks
 //! web services whether they are well, and
 //! [`assistant`] talks to Claude about a host. [`tunnel`] brings remote ports to
-//! this computer, and [`transfer`] copies files.
+//! this computer, [`database`] queries database servers, and [`transfer`] copies
+//! files.
 
 pub mod assistant;
 mod auth;
@@ -16,6 +17,7 @@ pub mod checks;
 pub mod claude;
 pub mod commands;
 mod connection;
+pub mod database;
 pub mod disk;
 pub mod docker;
 mod error;
@@ -26,6 +28,7 @@ mod host_keys;
 pub mod local;
 pub mod project;
 mod prompt;
+mod route;
 pub mod routines;
 pub mod script;
 pub mod shell;

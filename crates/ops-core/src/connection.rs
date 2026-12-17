@@ -12,7 +12,7 @@ use russh::{
     keys::{HashAlg, PublicKeyOrCertificate},
 };
 use tokio::{
-    io::{AsyncWrite, AsyncWriteExt},
+    io::{AsyncRead, AsyncWrite, AsyncWriteExt},
     net::TcpStream,
     runtime,
     sync::Notify,
@@ -271,8 +271,8 @@ pub(crate) struct TcpChannel {
 
 impl TcpChannel {
     /// Exchanges everything with `local` until the remote side is done.
-    pub async fn copy(mut self, local: &mut TcpStream) -> io::Result<()> {
-        let (mut from_local, mut to_local) = local.split();
+    pub async fn copy(mut self, local: impl AsyncRead + AsyncWrite) -> io::Result<()> {
+        let (mut from_local, mut to_local) = tokio::io::split(local);
         let (mut waiting, mut received) = tokio::io::simplex(MAX_WAITING_BYTES);
         let receive = async {
             while let Some(message) = self.reader.wait().await {
@@ -327,7 +327,7 @@ fn unreachable(settings: &HostSettings, reason: impl Into<String>) -> Error {
 }
 
 /// Words common network failures ourselves: the system's are long and localised.
-fn explain(error: &io::Error) -> String {
+pub(crate) fn explain(error: &io::Error) -> String {
     const WSAHOST_NOT_FOUND: i32 = 11001;
     let reason = match error.kind() {
         ErrorKind::ConnectionRefused => "connection refused",

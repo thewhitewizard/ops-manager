@@ -163,6 +163,20 @@ impl Docker {
                     status: 0,
                 }
             }
+            "container" if arguments.contains(".Config.Env") => Reply::Text {
+                text: named(arguments)
+                    .filter(|index| self.state(*index).0 == "running")
+                    .map(|index| {
+                        let name = CONTAINERS[index].name;
+                        if is_database(name) {
+                            format!("/{name} \"POSTGRES_USER=bookshop\" \"POSTGRES_DB=bookshop\"\n")
+                        } else {
+                            format!("/{name}\n")
+                        }
+                    })
+                    .collect(),
+                status: 0,
+            },
             "container" => {
                 let running = named(arguments).find(|index| self.state(*index).0 == "running");
                 Reply::Text {
@@ -245,6 +259,13 @@ pub fn service_at(host: &str, port: u32) -> Option<&'static str> {
             || (["127.0.0.1", "localhost"].contains(&host) && container.ports.contains(&published))
     });
     found.map(|(_, container)| container.name)
+}
+
+/// Whether a container runs Postgres.
+pub fn is_database(name: &str) -> bool {
+    CONTAINERS
+        .iter()
+        .any(|container| container.name == name && container.image.starts_with("postgres:"))
 }
 
 /// Whether a container says it is not well.

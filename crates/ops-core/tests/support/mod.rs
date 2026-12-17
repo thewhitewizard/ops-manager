@@ -82,6 +82,15 @@ impl Bench {
     }
 
     pub async fn with_password(prompter: Scripted, password: Option<&str>) -> Self {
+        Self::build(prompter, password, None).await
+    }
+
+    /// Its `bookshop-db-1` container leads to a Postgres server of this computer.
+    pub async fn with_database(prompter: Scripted, postgres: u16) -> Self {
+        Self::build(prompter, None, Some(postgres)).await
+    }
+
+    async fn build(prompter: Scripted, password: Option<&str>, postgres: Option<u16>) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let key = generate_key();
         let key_path = directory.path().join("id");
@@ -97,6 +106,7 @@ impl Bench {
             docker_needs_sudo: true,
             tmux: true,
             max_sessions: 10,
+            postgres,
         };
         let server = DemoHost::start(options, 0).await.unwrap();
         let config = format!(

@@ -1,6 +1,6 @@
 //! Containers of a remote Docker engine, read through its command line.
 
-use std::{fmt, net::IpAddr, time::Duration};
+use std::{collections::HashMap, fmt, net::IpAddr, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::OnceCell;
@@ -25,6 +25,13 @@ const USAGE_TIMEOUT: Duration = Duration::from_secs(120);
 const LOG_LINES: u32 = 500;
 /// Docker gives each container 10 seconds to stop, sometimes one after another.
 const ACTION_TIMEOUT: Duration = Duration::from_secs(180);
+/// Only the settings named here leave the host: never a password.
+const SETTINGS: &str = concat!(
+    "container inspect --format ",
+    r#"'{{.Name}}{{range .Config.Env}}{{$pair := split . "="}}"#,
+    r#"{{if or (eq (index $pair 0) "POSTGRES_USER") (eq (index $pair 0) "POSTGRES_DB")}}"#,
+    r#" {{json .}}{{end}}{{end}}'"#
+);
 const ADDRESSES: &str = concat!(
     "container inspect --format ",
     "'{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'"
@@ -90,6 +97,18 @@ impl fmt::Display for ContainerId {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String")]
 pub struct ContainerName(String);
+
+impl ContainerName {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ContainerName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
 
 impl TryFrom<String> for ContainerName {
     type Error = Error;
@@ -191,6 +210,23 @@ impl Engine {
             .ok_or_else(|| Error::Docker(format!("{} is not running", name.0)))
     }
 
+    /// Settings of running containers, from their environment, by name.
+    pub async fn settings(
+        &self,
+        connection: &Connection,
+        names: &[ContainerName],
+    ) -> Result<HashMap<String, HashMap<String, String>>> {
+        if names.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let access = self.access(connection).await?;
+        let names: Vec<_> = names.iter().map(ContainerName::as_str).collect();
+        let command = access.command(&format!("{SETTINGS} {}", names.join(" ")));
+        let output = connection.exec(&command).await?;
+        ensure_success(&output)?;
+        Ok(parse_settings(&output.stdout))
+    }
+
     /// Command following the logs of a container.
     pub async fn logs(&self, connection: &Connection, id: &ContainerId) -> Result<String> {
         let access = self.access(connection).await?;
@@ -248,6 +284,27 @@ fn first_address(stdout: &str) -> Option<String> {
     let addresses = stdout.split_whitespace();
     let mut valid = addresses.filter_map(|word| word.parse::<IpAddr>().ok());
     valid.next().map(|address| address.to_string())
+}
+
+/// Reads lines such as `/shop-db-1 "POSTGRES_USER=shop" "POSTGRES_DB=shop"`.
+fn parse_settings(stdout: &str) -> HashMap<String, HashMap<String, String>> {
+    let mut found = HashMap::new();
+    for line in stdout.lines() {
+        let (name, rest) = line.split_once(' ').unwrap_or((line, ""));
+        let Some(name) = name.strip_prefix('/') else {
+            continue;
+        };
+        let values = serde_json::Deserializer::from_str(rest).into_iter::<String>();
+        let settings = values
+            .map_while(std::result::Result::ok)
+            .filter_map(|pair| {
+                let (key, value) = pair.split_once('=')?;
+                Some((key.to_owned(), value.to_owned()))
+            })
+            .collect();
+        found.insert(name.to_owned(), settings);
+    }
+    found
 }
 
 fn parse_list(stdout: &str) -> Result<Vec<Container>> {
@@ -363,6 +420,17 @@ mod tests {
         for wrong in ["", "-f", "a b", "a;reboot", "$(reboot)", "a,b"] {
             assert!(name(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn reads_the_settings_of_containers() {
+        let settings = parse_settings(concat!(
+            "/shop-db-1 \"POSTGRES_USER=shop\" \"POSTGRES_DB=a b=c\"\n",
+            "/bare\n",
+        ));
+        assert_eq!(settings["shop-db-1"]["POSTGRES_USER"], "shop");
+        assert_eq!(settings["shop-db-1"]["POSTGRES_DB"], "a b=c");
+        assert!(settings["bare"].is_empty());
     }
 
     #[test]

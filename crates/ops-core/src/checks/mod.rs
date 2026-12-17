@@ -5,7 +5,7 @@
 //! published can be reached. The certificate of a secure address is read on
 //! the way, to see it coming to its end.
 
-mod probe;
+pub(crate) mod probe;
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},

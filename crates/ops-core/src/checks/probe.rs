@@ -253,7 +253,7 @@ fn client_config(seen: Arc<Mutex<Option<CertificateDer<'static>>>>) -> ClientCon
         .with_no_client_auth()
 }
 
-fn system_verifier() -> Arc<dyn ServerCertVerifier> {
+pub(crate) fn system_verifier() -> Arc<dyn ServerCertVerifier> {
     static VERIFIER: OnceLock<Arc<dyn ServerCertVerifier>> = OnceLock::new();
     VERIFIER
         .get_or_init(|| {
@@ -366,7 +366,7 @@ impl ServerCertVerifier for Refusing {
 /// Ring has no post-quantum key exchange, which a health check can do
 /// without; the alternative is much heavier to build.
 #[allow(deprecated)]
-fn provider() -> rustls::crypto::CryptoProvider {
+pub(crate) fn provider() -> rustls::crypto::CryptoProvider {
     ring::default_provider()
 }
 

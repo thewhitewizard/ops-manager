@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppearanceDialog from "./components/AppearanceDialog.vue";
 import AssistantPanel from "./components/AssistantPanel.vue";
 import CheckEditor from "./components/CheckEditor.vue";
 import CommandEditor from "./components/CommandEditor.vue";
@@ -75,6 +76,7 @@ import { tabs } from "./state/workspace";
       <NewProject v-else-if="overlay.dialog.type === 'newProject'" :alias="overlay.dialog.alias" />
       <NewTunnel v-else-if="overlay.dialog.type === 'newTunnel'" />
       <CheckEditor v-else-if="overlay.dialog.type === 'editCheck'" :check="overlay.dialog.check" />
+      <AppearanceDialog v-else-if="overlay.dialog.type === 'appearance'" />
       <ControlContainers
         v-else-if="overlay.dialog.type === 'controlContainers'"
         :alias="overlay.dialog.alias"

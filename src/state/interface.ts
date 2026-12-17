@@ -25,6 +25,7 @@ export type Dialog =
   | { type: "newProject"; alias: string }
   | { type: "newTunnel" }
   | { type: "editCheck"; check: Check }
+  | { type: "appearance" }
   | {
       type: "controlContainers";
       alias: string;

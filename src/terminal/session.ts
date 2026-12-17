@@ -17,7 +17,7 @@ import {
   type Exit,
   type Program,
 } from "../ipc";
-import type { Theme } from "../state/theme";
+import type { Scheme } from "../state/theme";
 import { FONT_FAMILY, SEARCH_COLOURS, THEMES } from "./theme";
 
 /** Rendered output is reported in steps of this size, not byte by byte. */
@@ -75,7 +75,7 @@ export class TerminalSession {
     private readonly program: Program,
     private readonly events: SessionEvents,
     fontSize: number,
-    private theme: Theme,
+    private theme: Scheme,
     /** Set when the program runs on this computer, under Windows. */
     private readonly windowsBuild: number | null = null,
   ) {
@@ -153,7 +153,7 @@ export class TerminalSession {
     this.fit();
   }
 
-  setTheme(theme: Theme) {
+  setTheme(theme: Scheme) {
     this.theme = theme;
     this.terminal.options.theme = THEMES[theme];
   }

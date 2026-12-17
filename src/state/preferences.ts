@@ -4,9 +4,14 @@ const STORAGE_KEY = "preferences";
 const FONT_SIZES = { min: 9, max: 24, initial: 13 };
 
 export type ThemeChoice = "dark" | "light" | "system";
+export type Palette = "catppuccin" | "classic";
+/** Catppuccin's dark flavours; its light one is Latte. */
+export type Flavour = "frappe" | "macchiato" | "mocha";
 
 const defaults = {
   theme: "dark" as ThemeChoice,
+  palette: "catppuccin" as Palette,
+  flavour: "mocha" as Flavour,
   sidebarVisible: true,
   sidebarWidth: 228,
   panelVisible: true,

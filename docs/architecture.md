@@ -208,8 +208,10 @@ active (`src-tauri/src/lifecycle.rs`).
 Panes are positioned from rectangles computed from the split tree, not from nested elements.
 Splitting or closing a pane therefore never recreates the other terminals.
 
-Colours are variables in `styles/base.css`, with a second set for the light theme; those of the shells are
-in `terminal/theme.ts`, as xterm cannot read the former. A test checks that text stays readable.
+Colours are variables in `styles/base.css`, one set for each scheme: Ops Manager's dark and light, and
+the four Catppuccin flavours. `model/appearance.ts` picks the scheme from the chosen colours and the
+dark or light theme, and `state/theme.ts` puts its name on the page. Those of the shells are in
+`terminal/theme.ts`, as xterm cannot read the former. A test checks that text stays readable in each.
 The colours of tabs are in `model/colours.ts`, which writes their names in dark or light, whichever
 reads better; a test checks each of them.
 

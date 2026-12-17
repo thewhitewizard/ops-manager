@@ -100,6 +100,162 @@
   color-scheme: light;
 }
 
+/*
+ * Catppuccin (https://catppuccin.com, MIT), with mauve as the accent, laid out
+ * like Orca's port: base for the terminals, mantle for the chrome. On Latte,
+ * the faint text and the yellow, green and mauve are darkened just enough to
+ * read as text.
+ */
+:root[data-theme="latte"] {
+  --surface-terminal: #eff1f5;
+  --surface-chrome: #e6e9ef;
+  --surface-raised: #ccd0da;
+  --surface-overlay: #e6e9ef;
+  --hover: rgb(76 79 105 / 6%);
+  --selected: rgb(76 79 105 / 11%);
+  --line: rgb(76 79 105 / 14%);
+  --line-strong: rgb(76 79 105 / 24%);
+  --text: #4c4f69;
+  --text-muted: #5c5f77;
+  --text-faint: #63667a;
+  --accent: #8538ea;
+  --good: #2f7620;
+  --warn: #915c13;
+  --bad: #ce0f38;
+  --images: #1e66f5;
+  --volumes: #8839ef;
+  --build-cache: #fe640b;
+  --containers: #179299;
+  --other: #8c8fa1;
+  --gauge: #6c6f85;
+  --inactive: 0.8;
+  --field: rgb(255 255 255 / 45%);
+  --button-hover: rgb(76 79 105 / 17%);
+  --primary-hover: #35374a;
+  --ring: rgb(76 79 105 / 38%);
+  --divider-hover: rgb(136 57 239 / 60%);
+  --scrollbar: rgb(76 79 105 / 24%);
+  --scrollbar-hover: rgb(76 79 105 / 40%);
+  --backdrop: rgb(220 224 232 / 45%);
+  --found: #e9cea9;
+  --found-current: #e5b169;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235c5f77' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
+  --shadow-overlay: 0 16px 48px rgb(76 79 105 / 18%), 0 2px 8px rgb(76 79 105 / 12%);
+
+  color-scheme: light;
+}
+
+:root[data-theme="frappe"] {
+  --surface-terminal: #303446;
+  --surface-chrome: #292c3c;
+  --surface-raised: #414559;
+  --surface-overlay: #292c3c;
+  --hover: rgb(198 208 245 / 5%);
+  --selected: rgb(198 208 245 / 9%);
+  --line: rgb(198 208 245 / 9%);
+  --line-strong: rgb(198 208 245 / 16%);
+  --text: #c6d0f5;
+  --text-muted: #b5bfe2;
+  --text-faint: #949cbb;
+  --accent: #ca9ee6;
+  --good: #a6d189;
+  --warn: #e5c890;
+  --bad: #e78284;
+  --images: #8caaee;
+  --volumes: #ca9ee6;
+  --build-cache: #ef9f76;
+  --containers: #81c8be;
+  --other: #838ba7;
+  --gauge: #a5adce;
+  --inactive: 0.62;
+  --field: rgb(35 38 52 / 45%);
+  --button-hover: rgb(198 208 245 / 14%);
+  --primary-hover: #f2d5cf;
+  --ring: rgb(198 208 245 / 22%);
+  --divider-hover: rgb(202 158 230 / 60%);
+  --scrollbar: rgb(198 208 245 / 16%);
+  --scrollbar-hover: rgb(198 208 245 / 28%);
+  --backdrop: rgb(35 38 52 / 50%);
+  --found: #66605c;
+  --found-current: #9d8d72;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23b5bfe2' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
+  --shadow-overlay: 0 16px 48px rgb(35 38 52 / 60%), 0 2px 8px rgb(35 38 52 / 45%);
+}
+
+:root[data-theme="macchiato"] {
+  --surface-terminal: #24273a;
+  --surface-chrome: #1e2030;
+  --surface-raised: #363a4f;
+  --surface-overlay: #1e2030;
+  --hover: rgb(202 211 245 / 5%);
+  --selected: rgb(202 211 245 / 9%);
+  --line: rgb(202 211 245 / 9%);
+  --line-strong: rgb(202 211 245 / 16%);
+  --text: #cad3f5;
+  --text-muted: #b8c0e0;
+  --text-faint: #939ab7;
+  --accent: #c6a0f6;
+  --good: #a6da95;
+  --warn: #eed49f;
+  --bad: #ed8796;
+  --images: #8aadf4;
+  --volumes: #c6a0f6;
+  --build-cache: #f5a97f;
+  --containers: #8bd5ca;
+  --other: #8087a2;
+  --gauge: #a5adcb;
+  --inactive: 0.62;
+  --field: rgb(24 25 38 / 45%);
+  --button-hover: rgb(202 211 245 / 14%);
+  --primary-hover: #f4dbd6;
+  --ring: rgb(202 211 245 / 22%);
+  --divider-hover: rgb(198 160 246 / 60%);
+  --scrollbar: rgb(202 211 245 / 16%);
+  --scrollbar-hover: rgb(202 211 245 / 28%);
+  --backdrop: rgb(24 25 38 / 50%);
+  --found: #615b58;
+  --found-current: #9d8f77;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23b8c0e0' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
+  --shadow-overlay: 0 16px 48px rgb(24 25 38 / 60%), 0 2px 8px rgb(24 25 38 / 45%);
+}
+
+:root[data-theme="mocha"] {
+  --surface-terminal: #1e1e2e;
+  --surface-chrome: #181825;
+  --surface-raised: #313244;
+  --surface-overlay: #181825;
+  --hover: rgb(205 214 244 / 5%);
+  --selected: rgb(205 214 244 / 9%);
+  --line: rgb(205 214 244 / 9%);
+  --line-strong: rgb(205 214 244 / 16%);
+  --text: #cdd6f4;
+  --text-muted: #bac2de;
+  --text-faint: #9399b2;
+  --accent: #cba6f7;
+  --good: #a6e3a1;
+  --warn: #f9e2af;
+  --bad: #f38ba8;
+  --images: #89b4fa;
+  --volumes: #cba6f7;
+  --build-cache: #fab387;
+  --containers: #94e2d5;
+  --other: #7f849c;
+  --gauge: #a6adc8;
+  --inactive: 0.62;
+  --field: rgb(17 17 27 / 45%);
+  --button-hover: rgb(205 214 244 / 14%);
+  --primary-hover: #f5e0dc;
+  --ring: rgb(205 214 244 / 22%);
+  --divider-hover: rgb(203 166 247 / 60%);
+  --scrollbar: rgb(205 214 244 / 16%);
+  --scrollbar-hover: rgb(205 214 244 / 28%);
+  --backdrop: rgb(17 17 27 / 50%);
+  --found: #605955;
+  --found-current: #a1947b;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23bac2de' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
+  --shadow-overlay: 0 16px 48px rgb(17 17 27 / 60%), 0 2px 8px rgb(17 17 27 / 45%);
+}
+
 *,
 *::before,
 *::after {

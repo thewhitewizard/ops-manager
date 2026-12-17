@@ -7,7 +7,7 @@ import { attachExcerpt } from "../state/assistant";
 import { computer } from "../state/hosts";
 import { covered, overlay } from "../state/interface";
 import { preferences } from "../state/preferences";
-import { theme } from "../state/theme";
+import { scheme } from "../state/theme";
 import {
   activatePane,
   closePane,
@@ -55,7 +55,7 @@ const session = new TerminalSession(
     asked: askAboutSelection,
   },
   preferences.fontSize,
-  theme.value,
+  scheme.value,
   local ? computer.windowsBuild : null,
 );
 
@@ -148,7 +148,7 @@ watch(
   },
   { immediate: true },
 );
-watch(theme, (next) => session.setTheme(next));
+watch(scheme, (next) => session.setTheme(next));
 watch(
   () => preferences.fontSize,
   (size) => session.setFontSize(size),

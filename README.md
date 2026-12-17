@@ -130,14 +130,19 @@ come from Linux hosts only.
 
 ### Themes
 
-The sun or moon next to the version switches between dark and light. Right-click it to follow the system.
-The light theme uses the tones of paper instead of white, to be easy on the eyes. Shells follow, even
-those already open.
+The sun or moon next to the version switches between dark and light. Right-click it to follow the system,
+or open **Appearance…** to choose the colours:
+
+- **Catppuccin**, the default: Latte when light, and Frappé, Macchiato or Mocha when dark, with mauve as
+  the accent, as in [Orca's port](https://github.com/vale-c/orca-catppuccin).
+- **Ops Manager**, its first colours: warm greys, and the tones of paper instead of white when light.
+
+Shells follow, even those already open.
 
 Right-click a tab to give it one of 16 colours, and tell production from staging at a glance. The
 colour lasts as long as the tab.
 
-![The light theme](docs/light.png)
+![Ops Manager's light colours](docs/light.png)
 
 ### Commands
 

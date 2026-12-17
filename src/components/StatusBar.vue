@@ -239,7 +239,7 @@ function showTunnels(event: MouseEvent) {
     <button
       type="button"
       class="theme"
-      :title="`Switch to the ${otherTheme} theme\nRight-click to follow the system`"
+      :title="`Switch to the ${otherTheme} theme\nRight-click for the appearance`"
       :aria-label="`Switch to the ${otherTheme} theme`"
       @mousedown.prevent
       @click="switchTheme"

@@ -20,16 +20,31 @@ function contrast(a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-it("keeps text readable in both themes", () => {
-  const [dark, light] = css.split(':root[data-theme="light"]').map(coloursOf);
-  for (const theme of [dark!, light!]) {
+/** Each theme's colours, over those of the dark one it starts from. */
+function themes(): Record<string, Record<string, string>> {
+  const found: Record<string, Record<string, string>> = {};
+  for (const [, name, block] of css.matchAll(/:root(?:\[data-theme="(\w+)"\])? \{([^}]*)\}/g)) {
+    found[name ?? "dark"] = { ...found.dark, ...coloursOf(block!) };
+  }
+  return found;
+}
+
+it("has every theme", () => {
+  expect(Object.keys(themes())).toEqual(["dark", "light", "latte", "frappe", "macchiato", "mocha"]);
+});
+
+it("keeps text readable in every theme", () => {
+  for (const [name, theme] of Object.entries(themes())) {
     for (const surface of ["terminal", "chrome", "overlay"]) {
       for (const text of ["text", "text-muted", "text-faint", "accent", "good", "warn", "bad"]) {
         const ratio = contrast(theme[text]!, theme[`surface-${surface}`]!);
-        expect(ratio, `${text} on ${surface}`).toBeGreaterThan(4);
+        expect(ratio, `${name}: ${text} on ${surface}`).toBeGreaterThan(4);
       }
     }
   }
   // Softer than black on white, which is 21.
-  expect(contrast(light!.text!, light!["surface-terminal"]!)).toBeLessThan(12);
+  const { light, latte } = themes();
+  for (const theme of [light!, latte!]) {
+    expect(contrast(theme.text!, theme["surface-terminal"]!)).toBeLessThan(12);
+  }
 });

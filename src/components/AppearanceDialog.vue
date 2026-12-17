@@ -3,6 +3,7 @@ import { overlay } from "../state/interface";
 import { preferences } from "../state/preferences";
 import { FLAVOURS, PALETTES, THEME_CHOICES, schemeOf, theme, type Scheme } from "../state/theme";
 import Dialog from "./Dialog.vue";
+import FileIcon from "./FileIcon.vue";
 
 /** A window in miniature: chrome, terminal, text, accent and the three states. */
 const PREVIEWS: Record<Scheme, [string, string, string, string, string, string, string]> = {
@@ -26,6 +27,12 @@ function look(scheme: Scheme) {
     "--ko": bad,
   };
 }
+
+const FILE_ICONS = [
+  ["material", "Material"],
+  ["simple", "Simple"],
+] as const;
+const SAMPLES = ["nginx", "docker-compose.yml", "backup.sh", "access.log", "fullchain.pem"];
 
 function close() {
   overlay.dialog = null;
@@ -105,6 +112,30 @@ function close() {
           </span>
           <span class="name">{{ label }}</span>
         </button>
+      </div>
+    </section>
+
+    <section>
+      <h3>File icons</h3>
+      <div class="chips" role="radiogroup" aria-label="File icons">
+        <button
+          v-for="[choice, label] in FILE_ICONS"
+          :key="choice"
+          type="button"
+          class="chip"
+          :aria-pressed="preferences.fileIcons === choice"
+          @click="preferences.fileIcons = choice"
+        >
+          {{ label }}
+        </button>
+        <span class="samples" aria-hidden="true">
+          <FileIcon
+            v-for="(sample, index) in SAMPLES"
+            :key="sample"
+            :name="sample"
+            :kind="index ? 'file' : 'folder'"
+          />
+        </span>
       </div>
     </section>
 
@@ -239,6 +270,20 @@ h3 {
 
 .chips {
   display: flex;
+  align-items: center;
   gap: 6px;
+}
+
+.samples {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 10px;
+  color: var(--text-faint);
+}
+
+.samples svg {
+  width: 14px;
+  height: 14px;
 }
 </style>

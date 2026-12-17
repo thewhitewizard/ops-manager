@@ -212,6 +212,9 @@ Colours are variables in `styles/base.css`, one set for each scheme: Ops Manager
 the four Catppuccin flavours. `model/appearance.ts` picks the scheme from the chosen colours and the
 dark or light theme, and `state/theme.ts` puts its name on the page. Those of the shells are in
 `terminal/theme.ts`, as xterm cannot read the former. A test checks that text stays readable in each.
+The icons of files are a selection of Material Icon Theme's, taken by `scripts/file-icons.mjs`: the
+SVGs in `assets/file-icons/`, and the names, extensions and folders that lead to them in
+`model/file-icons.json`. `model/fileIcons.ts` picks one: exact name, then longest extension.
 The colours of tabs are in `model/colours.ts`, which writes their names in dark or light, whichever
 reads better; a test checks each of them.
 

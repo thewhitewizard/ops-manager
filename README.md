@@ -137,7 +137,10 @@ or open **Appearance…** to choose the colours:
   the accent, as in [Orca's port](https://github.com/vale-c/orca-catppuccin).
 - **Ops Manager**, its first colours: warm greys, and the tones of paper instead of white when light.
 
-Shells follow, even those already open.
+Shells follow, even those already open. The same dialog gives files and folders the icons of
+[Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme), the default,
+or simple outlines. About 300 of them, chosen for what a server holds: Docker and Compose files, nginx,
+systemd units, shell scripts, logs (rotated ones too), keys and certificates, the usual languages.
 
 Right-click a tab to give it one of 16 colours, and tell production from staging at a glance. The
 colour lasts as long as the tab.
@@ -251,4 +254,5 @@ that point Ops Manager at them, so you can work on the app without a real server
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The file icons come from Material Icon Theme, also MIT: see
+[their licence](src/assets/file-icons/LICENSE).

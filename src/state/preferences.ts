@@ -7,11 +7,13 @@ export type ThemeChoice = "dark" | "light" | "system";
 export type Palette = "catppuccin" | "classic";
 /** Catppuccin's dark flavours; its light one is Latte. */
 export type Flavour = "frappe" | "macchiato" | "mocha";
+export type FileIcons = "material" | "simple";
 
 const defaults = {
   theme: "dark" as ThemeChoice,
   palette: "catppuccin" as Palette,
   flavour: "mocha" as Flavour,
+  fileIcons: "material" as FileIcons,
   sidebarVisible: true,
   sidebarWidth: 228,
   panelVisible: true,

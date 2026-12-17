@@ -13,6 +13,7 @@ import {
   type PaneStatus,
   type Placement,
 } from "../state/workspace";
+import FileIcon from "./FileIcon.vue";
 import Icon from "./Icon.vue";
 import IconButton from "./IconButton.vue";
 import { useDropping } from "./dropping";
@@ -235,7 +236,12 @@ function fold(row: EntryRow, expand: boolean) {
           <span class="chevron" :class="{ expanded: row.expanded }">
             <Icon v-if="row.entry.kind === 'folder'" name="right" />
           </span>
-          <Icon class="kind" :name="row.entry.kind === 'folder' ? 'folder' : 'file'" />
+          <FileIcon
+            class="kind"
+            :name="row.entry.name"
+            :kind="row.entry.kind === 'folder' ? 'folder' : 'file'"
+            :open="row.expanded"
+          />
           <span class="truncate">{{ row.entry.name }}</span>
           <Icon v-if="row.entry.link" class="link" name="external" />
           <span v-if="row.entry.kind === 'file'" class="size">

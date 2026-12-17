@@ -17,6 +17,7 @@ import {
   type Pane,
 } from "../state/workspace";
 import FindBar from "./FindBar.vue";
+import FileIcon from "./FileIcon.vue";
 import Icon from "./Icon.vue";
 import IconButton from "./IconButton.vue";
 
@@ -213,6 +214,7 @@ watch(
     @focusin="activatePane(pane.id)"
   >
     <header>
+      <FileIcon :name="pane.title" kind="file" />
       <span class="path truncate" :title="file.path">
         <bdi>{{ file.path }}</bdi>
       </span>

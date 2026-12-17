@@ -4,6 +4,7 @@ import {
   cellText,
   columnWidths,
   describeEstimate,
+  firstRows,
   groupObjects,
   lineAndColumn,
   numericColumns,
@@ -47,6 +48,19 @@ describe("databases", () => {
     expect(summarize(cut)).toBe("First 10,000 rows");
     expect(summarize(set({ count: 3 }))).toBe("3 rows changed");
     expect(summarize(set({}))).toBe("Done");
+  });
+
+  it("counts documents of MongoDB", () => {
+    expect(summarize(set({ columns: ["_id"], count: 2 }), "mongo")).toBe("2 documents");
+    expect(summarize(set({ count: 1 }), "mongo")).toBe("1 document changed");
+    expect(summarize(set({ columns: ["count"], count: 1 }), "mongo")).toBe("Count");
+  });
+
+  it("opens tables and collections on their first rows", () => {
+    expect(firstRows("postgres", { qualified: "public.books" })).toBe(
+      "SELECT *\nFROM public.books\nLIMIT 100;\n",
+    );
+    expect(firstRows("mongo", { qualified: "db.books" })).toBe("db.books.find({}).limit(100)\n");
   });
 
   it("rounds estimates", () => {

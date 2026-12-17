@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import type { Database, DatabaseObject, ObjectKind } from "../ipc";
-import { describeEstimate, groupObjects, hasColumns, hasRows, placeOf } from "../model/databases";
+import type { Database, DatabaseColumn, DatabaseObject, ObjectKind } from "../ipc";
+import {
+  describeEstimate,
+  groupObjects,
+  hasColumns,
+  hasRows,
+  KIND_NAMES,
+  placeOf,
+} from "../model/databases";
 import { sizeOf } from "../model/files";
 import {
   browse,
@@ -20,6 +27,7 @@ import {
 import { openMenu, overlay } from "../state/interface";
 import { preferences } from "../state/preferences";
 import { activePane, openQuery } from "../state/workspace";
+import DatabaseLogo from "./DatabaseLogo.vue";
 import Icon from "./Icon.vue";
 import IconButton from "./IconButton.vue";
 
@@ -31,6 +39,7 @@ const ICONS: Record<ObjectKind, InstanceType<typeof Icon>["$props"]["name"]> = {
   sequence: "sequence",
   function: "function",
   procedure: "function",
+  collection: "braces",
 };
 
 const blank = (): Database => ({
@@ -41,6 +50,7 @@ const blank = (): Database => ({
   target: { type: "address", host: "localhost", port: 5432 },
   user: "",
   database: "",
+  authDatabase: "",
   tls: "off",
   writable: false,
   passwordSaved: false,
@@ -78,11 +88,20 @@ function showMenu(event: MouseEvent, database: Database) {
 }
 
 function showObjectMenu(event: MouseEvent, database: Database, object: DatabaseObject) {
+  const mongo = database.kind === "mongo";
   openMenu(event, [
     ...(hasRows(object.kind)
-      ? [{ label: "Select the first 100 rows", action: () => browse(database, object) }]
+      ? [
+          {
+            label: mongo ? "Find the first 100 documents" : "Select the first 100 rows",
+            action: () => browse(database, object),
+          },
+        ]
       : []),
-    { label: "Show definition", action: () => void showDefinition(database, object) },
+    {
+      label: object.kind === "collection" ? "Show indexes" : "Show definition",
+      action: () => void showDefinition(database, object),
+    },
     { label: "Copy name", action: () => void writeText(object.qualified), separated: true },
   ]);
 }
@@ -102,10 +121,23 @@ function groupKey(schema: SchemaNode, kind: string) {
   return `group ${schema.name} ${kind}`;
 }
 
-/** Tables are what one looks for first. */
+/** Tables and collections are what one looks for first. */
 function isOpen(id: number, schema: SchemaNode, kind: ObjectKind) {
   const expanded = explorerOf(id)?.expanded.has(groupKey(schema, kind)) ?? false;
-  return kind === "table" ? !expanded : expanded;
+  return kind === "table" || kind === "collection" ? !expanded : expanded;
+}
+
+/** What a column says, or what an index of MongoDB is made of. */
+function columnHint(database: Database, column: DatabaseColumn): string {
+  const parts =
+    database.kind === "mongo"
+      ? [column.dataType, column.default ?? ""]
+      : [
+          column.dataType,
+          column.nullable ? "" : "not null",
+          column.default ? `default ${column.default}` : "",
+        ];
+  return parts.filter(Boolean).join(", ");
 }
 
 function lightOf(database: Database) {
@@ -133,7 +165,7 @@ function lightOf(database: Database) {
     <div v-if="preferences.databasesOpen" class="tree">
       <p v-if="databaseList.error" class="note bad">{{ databaseList.error }}</p>
       <p v-else-if="databaseList.loaded && !databaseList.databases.length" class="note">
-        Postgres, from this computer or through a host, also in a container.
+        Postgres or MongoDB, from this computer or through a host, also in a container.
         <button type="button" class="link" @click="create">Add one</button>
       </p>
       <ul>
@@ -142,14 +174,17 @@ function lightOf(database: Database) {
             type="button"
             class="row database"
             :class="{ current: isCurrent(database) }"
-            :title="placeOf(database)"
+            :title="`${KIND_NAMES[database.kind]}, ${placeOf(database)}`"
             @click="toggleExplorer(database)"
             @dblclick="openQuery(database)"
             @keydown.enter.prevent="openQuery(database)"
             @contextmenu="showMenu($event, database)"
           >
             <Icon class="arrow" :class="{ open: explorerOf(database.id)?.open }" name="right" />
-            <span class="light" :class="lightOf(database)" />
+            <span class="logo">
+              <DatabaseLogo :kind="database.kind" tinted />
+              <span class="light" :class="lightOf(database)" />
+            </span>
             <span class="names">
               <span class="truncate">{{ database.name }}</span>
               <span class="detail truncate">{{ placeOf(database) }}</span>
@@ -222,15 +257,7 @@ function lightOf(database: Database) {
                                 v-for="column in tree.columns.get(object.oid) ?? []"
                                 :key="column.name"
                                 class="row depth-4 column"
-                                :title="
-                                  [
-                                    column.dataType,
-                                    column.nullable ? '' : 'not null',
-                                    column.default ? `default ${column.default}` : '',
-                                  ]
-                                    .filter(Boolean)
-                                    .join(', ')
-                                "
+                                :title="columnHint(database, column)"
                               >
                                 <Icon v-if="column.primary" class="kind key" name="key" />
                                 <span v-else class="kind" />
@@ -338,6 +365,24 @@ button.row:focus {
   gap: 8px;
   padding: 5px 6px;
   font-size: 13px;
+}
+
+/* The state of the connection sits on the corner of the logo. */
+.logo {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.logo .light {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  box-shadow: 0 0 0 2px var(--surface-chrome);
+}
+
+.logo .light:not(.good, .busy, .bad) {
+  display: none;
 }
 
 .names {

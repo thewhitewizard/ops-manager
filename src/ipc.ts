@@ -57,7 +57,7 @@ export interface Favorite {
   scheme: "http" | "https" | null;
 }
 
-export type DatabaseKind = "postgres";
+export type DatabaseKind = "postgres" | "mongo";
 
 /** Encryption besides SSH: `required` accepts any certificate, as `sslmode=require`. */
 export type DatabaseTls = "off" | "required" | "verified";
@@ -71,9 +71,12 @@ export interface Database {
   /** The host to go through, or null to connect from this computer. */
   via: string | null;
   target: TunnelTarget;
+  /** May be empty for MongoDB. */
   user: string;
-  /** The name of the user when empty. */
+  /** Postgres: the name of the user when empty. MongoDB: what `db` is, `test` when empty. */
   database: string;
+  /** MongoDB: where the user is defined, `admin` when empty. */
+  authDatabase: string;
   tls: DatabaseTls;
   /** Whether statements may change something. */
   writable: boolean;
@@ -93,18 +96,19 @@ export interface DatabaseCandidate {
   port: number;
   user: string | null;
   database: string | null;
+  authDatabase: string | null;
 }
 
 export interface OpenedDatabase {
   session: number;
-  /** Such as "PostgreSQL 17.2". */
+  /** Such as "PostgreSQL 17.2" or "MongoDB 8.0.4". */
   server: string;
 }
 
 export interface ResultSet {
   /** Empty for statements that return no rows. */
   columns: string[];
-  /** Values as Postgres writes them; null is NULL. */
+  /** Values as the server writes them; null is NULL, or a field a document lacks. */
   rows: (string | null)[][];
   /** Rows returned or changed. */
   count: number;
@@ -132,13 +136,22 @@ export interface QueryOutcome {
 }
 
 export type ObjectKind =
-  "table" | "view" | "materializedView" | "foreignTable" | "sequence" | "function" | "procedure";
+  | "table"
+  | "view"
+  | "materializedView"
+  | "foreignTable"
+  | "sequence"
+  | "function"
+  | "procedure"
+  /** Of MongoDB. */
+  | "collection";
 
 export interface DatabaseObject {
+  /** For MongoDB, a number the session gave the collection. */
   oid: number;
   name: string;
   kind: ObjectKind;
-  /** Schema and name, quoted where SQL needs it. */
+  /** Schema and name, quoted where SQL needs it; for MongoDB, as the shell names it. */
   qualified: string;
   /** What a function takes. */
   arguments: string | null;
@@ -147,6 +160,7 @@ export interface DatabaseObject {
   bytes: number | null;
 }
 
+/** A column, or for MongoDB an index: its keys in `dataType`, its options in `default`. */
 export interface DatabaseColumn {
   name: string;
   dataType: string;

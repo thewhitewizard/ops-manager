@@ -8,12 +8,15 @@ import {
   toCommandError,
   type Database,
   type DatabaseCandidate,
+  type DatabaseKind,
   type DatabasePassword,
   type DatabaseTls,
 } from "../ipc";
+import { DEFAULT_PORTS, KIND_NAMES } from "../model/databases";
 import { disconnect, refreshDatabases, removeDatabase } from "../state/databases";
 import { hostList } from "../state/hosts";
 import { overlay } from "../state/interface";
+import DatabaseLogo from "./DatabaseLogo.vue";
 import DeleteButton from "./DeleteButton.vue";
 import Dialog from "./Dialog.vue";
 import FormField from "./FormField.vue";
@@ -26,7 +29,10 @@ const props = defineProps<{ database: Database }>();
 const { id, passwordSaved } = props.database;
 const { target } = props.database;
 
+const KINDS: DatabaseKind[] = ["postgres", "mongo"];
+
 const form = reactive({
+  kind: props.database.kind,
   name: props.database.name,
   via: props.database.via ?? THIS_COMPUTER,
   place: target.type,
@@ -35,6 +41,7 @@ const form = reactive({
   port: String(target.port),
   user: props.database.user,
   database: props.database.database,
+  authDatabase: props.database.authDatabase,
   password: "",
   savePassword: id === 0 || passwordSaved,
   tls: props.database.tls,
@@ -56,11 +63,14 @@ const aliases = computed(() => [
   ]),
 ]);
 const local = computed(() => form.via === THIS_COMPUTER);
+const mongo = computed(() => form.kind === "mongo");
+/** The MongoDB driver connects to this computer, not to the name in a certificate. */
+const canVerify = computed(() => !mongo.value || local.value);
 const port = computed(() => (/^\d+$/.test(form.port.trim()) ? Number(form.port) : 0));
 const complete = computed(
   () =>
     form.name.trim() &&
-    form.user.trim() &&
+    (mongo.value || form.user.trim()) &&
     port.value > 0 &&
     port.value <= MAX_PORT &&
     (form.place === "container" && !local.value
@@ -72,11 +82,26 @@ const addressHint = computed(() =>
     ? "Reached from this computer."
     : `Seen from ${form.via}: localhost is ${form.via} itself.`,
 );
-const tlsHint: Record<DatabaseTls, string> = {
+const tlsHint = computed<Record<DatabaseTls, string>>(() => ({
   off: "SSH already encrypts what goes through a host.",
-  required: "Encrypted, whatever certificate the server shows, as sslmode=require.",
-  verified: "Encrypted, with a certificate this computer trusts for this name.",
-};
+  required: mongo.value
+    ? "Encrypted, whatever certificate the server shows."
+    : "Encrypted, whatever certificate the server shows, as sslmode=require.",
+  verified: mongo.value
+    ? "Encrypted, with a certificate from a public authority, for this name."
+    : "Encrypted, with a certificate this computer trusts for this name.",
+}));
+
+/** Another kind: its usual port, unless the user typed one. */
+function chooseKind(kind: DatabaseKind) {
+  if (form.kind === kind) return;
+  if (port.value === DEFAULT_PORTS[form.kind]) form.port = String(DEFAULT_PORTS[kind]);
+  form.kind = kind;
+}
+
+watch(canVerify, (can) => {
+  if (!can && form.tls === "verified") form.tls = "required";
+});
 
 watch(local, (here) => {
   if (here) form.place = "address";
@@ -109,12 +134,15 @@ async function find() {
   finding.value = false;
 }
 
-function choose({ container, port: listening, user, database }: DatabaseCandidate) {
+function choose(candidate: DatabaseCandidate) {
+  const { container, kind, port: listening, user, database, authDatabase } = candidate;
+  form.kind = kind;
   form.place = "container";
   form.container = container.name;
   form.port = String(listening);
   if (user) form.user = user;
   if (database) form.database = database;
+  if (kind === "mongo") form.authDatabase = authDatabase ?? "";
   if (!form.name.trim()) form.name = container.project || container.name;
 }
 
@@ -122,7 +150,7 @@ function draft(): Database {
   return {
     id,
     name: form.name.trim(),
-    kind: "postgres",
+    kind: form.kind,
     via: local.value ? null : form.via,
     target:
       form.place === "container" && !local.value
@@ -130,6 +158,7 @@ function draft(): Database {
         : { type: "address", host: form.address.trim(), port: port.value },
     user: form.user.trim(),
     database: form.database.trim(),
+    authDatabase: mongo.value ? form.authDatabase.trim() : "",
     tls: form.tls,
     writable: form.writable,
     passwordSaved,
@@ -196,6 +225,19 @@ if (!local.value && form.place === "container" && id === 0) void find();
     @submit="save"
     @close="close"
   >
+    <div class="kinds" role="group" aria-label="Server">
+      <button
+        v-for="kind in KINDS"
+        :key="kind"
+        type="button"
+        class="chip kind"
+        :aria-pressed="form.kind === kind"
+        @click="chooseKind(kind)"
+      >
+        <DatabaseLogo :kind="kind" tinted />
+        {{ KIND_NAMES[kind] }}
+      </button>
+    </div>
     <FormField label="Name">
       <input
         v-model="form.name"
@@ -211,7 +253,9 @@ if (!local.value && form.place === "container" && id === 0) void find();
       :hint="
         local
           ? 'Connects from this computer.'
-          : 'Goes through the SSH connection of this host: nothing listens on this computer.'
+          : mongo
+            ? 'Goes through the SSH connection of this host, by a port of this computer that only answers it, open while connected.'
+            : 'Goes through the SSH connection of this host: nothing listens on this computer.'
       "
     >
       <select v-model="form.via" class="field" aria-label="Through">
@@ -241,15 +285,15 @@ if (!local.value && form.place === "container" && id === 0) void find();
 
     <template v-if="form.place === 'container' && !local">
       <div class="found">
-        <p v-if="finding" class="note">Looking for Postgres containers on {{ form.via }}…</p>
+        <p v-if="finding" class="note">Looking for database containers on {{ form.via }}…</p>
         <p v-else-if="findError" class="note bad">
           {{ findError }}
           <button type="button" class="link" @click="find">Try again</button>
         </p>
         <p v-else-if="candidates?.length === 0" class="note">
-          No Postgres container on {{ form.via }}. Type the name of the container below.
+          No Postgres or MongoDB container on {{ form.via }}. Type the name of the container below.
         </p>
-        <ul v-else-if="candidates" aria-label="Postgres containers">
+        <ul v-else-if="candidates" aria-label="Database containers">
           <li v-for="candidate in candidates" :key="candidate.container.id">
             <button
               type="button"
@@ -259,6 +303,7 @@ if (!local.value && form.place === "container" && id === 0) void find();
               @click="choose(candidate)"
             >
               <span class="light" :class="{ good: candidate.container.state === 'running' }" />
+              <DatabaseLogo :kind="candidate.kind" tinted />
               <span class="truncate">{{ candidate.container.name }}</span>
               <span class="detail truncate">{{
                 candidate.container.state === "running"
@@ -278,7 +323,7 @@ if (!local.value && form.place === "container" && id === 0) void find();
             v-model="form.container"
             class="field"
             aria-label="Container"
-            placeholder="shop-db-1"
+            :placeholder="mongo ? 'shop-mongo-1' : 'shop-db-1'"
             spellcheck="false"
             autocomplete="off"
           />
@@ -324,7 +369,7 @@ if (!local.value && form.place === "container" && id === 0) void find();
           v-model="form.user"
           class="field"
           aria-label="User"
-          placeholder="postgres"
+          :placeholder="mongo ? 'None, if it asks for no login' : 'postgres'"
           spellcheck="false"
           autocomplete="off"
         />
@@ -334,12 +379,26 @@ if (!local.value && form.place === "container" && id === 0) void find();
           v-model="form.database"
           class="field"
           aria-label="Database"
-          :placeholder="form.user.trim() || 'The name of the user'"
+          :placeholder="mongo ? 'test' : form.user.trim() || 'The name of the user'"
           spellcheck="false"
           autocomplete="off"
         />
       </FormField>
     </div>
+    <FormField
+      v-if="mongo && form.user.trim()"
+      label="User defined in"
+      hint="The database where the user was created: admin with the official image."
+    >
+      <input
+        v-model="form.authDatabase"
+        class="field"
+        aria-label="User defined in"
+        placeholder="admin"
+        spellcheck="false"
+        autocomplete="off"
+      />
+    </FormField>
     <FormField label="Password">
       <input
         v-model="form.password"
@@ -359,7 +418,9 @@ if (!local.value && form.place === "container" && id === 0) void find();
       <select v-model="form.tls" class="field" aria-label="Encryption">
         <option value="off">None</option>
         <option value="required">Required</option>
-        <option value="verified">Required, with a trusted certificate</option>
+        <option value="verified" :disabled="!canVerify">
+          Required, with a trusted certificate{{ canVerify ? "" : " (not through a host)" }}
+        </option>
       </select>
     </FormField>
     <label class="check">
@@ -370,7 +431,9 @@ if (!local.value && form.place === "container" && id === 0) void find();
       {{
         form.writable
           ? "Statements run as they are. Be careful on production databases."
-          : "Read only: every transaction refuses to write, unless a statement asks otherwise."
+          : mongo
+            ? "Read only: methods that write, such as insertOne or $out, are refused before being sent."
+            : "Read only: every transaction refuses to write, unless a statement asks otherwise."
       }}
     </p>
     <p v-if="tested" class="tested" role="status">{{ tested }}</p>
@@ -387,6 +450,18 @@ if (!local.value && form.place === "container" && id === 0) void find();
 </template>
 
 <style scoped>
+.kinds {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.chip.kind {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
 .places {
   display: flex;
   gap: 6px;

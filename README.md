@@ -23,9 +23,9 @@ to macOS and Linux, but neither has been tried yet.
 - **Copies files and folders** both ways: download them, or drop them on a folder of the host.
 - **Opens tunnels** to the ports of a host or of its containers, published or not: one click and
   Grafana is in your browser.
-- **Queries Postgres databases**, from your computer or through a host, in a container or not, with
-  nothing to publish: browse tables, views and functions, and run SQL. Read only unless you allow
-  writes.
+- **Queries Postgres and MongoDB databases**, from your computer or through a host, in a container
+  or not, with nothing to publish: browse tables, views and functions, or collections and their
+  indexes, and run SQL or what you would type in `mongosh`. Read only unless you allow writes.
 - **Keeps programs running** in tmux sessions: list them, open them in tabs or splits, create and end
   them. Closing a tab, or losing the connection, leaves them running.
 - **Starts Claude Code** on your hosts, in tmux: a new conversation, a past one, or a Remote Control
@@ -103,29 +103,40 @@ your browser. For a database, the Tunnels view gives the local address to use, s
 
 ### Databases
 
-The **Databases** section, under the hosts, keeps the Postgres databases you add with **+**:
+The **Databases** section, under the hosts, keeps the Postgres and MongoDB databases you add with
+**+**, each with the logo of its server:
 
 - **Through** this computer, or a host of your SSH configuration. Through a host, choose one of its
-  containers that run Postgres, found for you with their user and database, or an address the host
-  can reach. Nothing listens on your computer: each connection is an SSH channel, and a container is
-  found by name each time, as Compose gives it a new address when it creates it again.
-- **Read only** unless you allow writes: every transaction then refuses to change data. It guards
-  against mistakes, not against someone determined: `SET` or `BEGIN READ WRITE` lift it.
+  containers that run Postgres or MongoDB, found for you with their user and database, or an address
+  the host can reach. A container is found by name each time, as Compose gives it a new address when
+  it creates it again. Each connection is an SSH channel: nothing listens on your computer for
+  Postgres. The MongoDB driver makes its connections itself, so it gets a port of your computer,
+  on `127.0.0.1` only, open while it is connected.
+- **Read only** unless you allow writes. On Postgres, every transaction then refuses to change data.
+  It guards against mistakes, not against someone determined: `SET` or `BEGIN READ WRITE` lift it.
+  MongoDB has no such mode: Ops Manager refuses the methods that write, and the commands it does
+  not know as reading, before sending them.
 - **The password** goes to the keychain of the system (Windows Credential Manager), or is asked for
   each time Ops Manager starts. Only the user and database name are read from the container, never
   its password.
 
 Click a database to see its schemas, then its tables, views, functions and sequences; extensions
 are left out. Click a table to see its columns. Double-click one to see its first 100 rows, or a
-function to see its code. Right-click for the rest.
+function to see its code. For MongoDB, the tree shows databases, then collections and views; click a
+collection to see its indexes. Right-click for the rest.
 
 Double-click a database for a query tab. `Ctrl+Enter` runs the selection, or everything, and
-completes table and column names as you type.
+completes table and column names as you type. For MongoDB, type what you would type in `mongosh`:
+`db.books.find({ year: { $gt: 2000 } }).sort({ year: -1 })`, `aggregate`, `countDocuments`,
+`distinct`, `use`, `show collections`, and the methods that write when allowed. Values are
+written as in the shell, with `ObjectId("…")` or `ISODate("…")`; no JavaScript runs. Each
+document is a row, with a column for each field.
 
 - Each statement shows its rows, up to 10,000: past them the query is stopped, rather than bringing
   millions of rows over the network.
 - An error is underlined where the server found it. Messages from `RAISE NOTICE` show above the
-  rows. **Stop** cancels the query on the server.
+  rows. **Stop** cancels the query on the server; for MongoDB, it stops reading and closes the
+  cursor.
 - Double-click a value to read it whole, laid out when it is JSON. Right-click to copy a value, a row,
   a column, or everything, ready to paste in a spreadsheet.
 
@@ -282,6 +293,9 @@ that point Ops Manager at them, so you can work on the app without a real server
 installed, it also starts a throwaway server with a bookshop database, behind the `bookshop-db-1`
 containers (user and password `bookshop`); the database tests use one too, and are skipped without
 it. It finds Postgres on the path, where its installer puts it, or in `OPS_DEMO_POSTGRES_BIN`.
+In the same way, when it finds `mongod` (on the path, where its installer puts it, or in
+`OPS_DEMO_MONGOD`), it starts a throwaway MongoDB server with a catalog, behind the
+`catalog-mongo-1` containers (user and password `catalog`).
 
 [docs/architecture.md](docs/architecture.md) explains how the code is organised. Commits follow
 [Conventional Commits](https://www.conventionalcommits.org).

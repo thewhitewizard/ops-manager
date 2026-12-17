@@ -14,7 +14,7 @@ import {
   type DatabaseObject,
   type OpenedDatabase,
 } from "../ipc";
-import { hasRows, selectFrom } from "../model/databases";
+import { firstRows, hasRows } from "../model/databases";
 import { overlay } from "./interface";
 import { openQuery } from "./workspace";
 
@@ -157,7 +157,9 @@ export async function loadSchemas(database: Database) {
     const before = new Map((tree.schemas ?? []).map((schema) => [schema.name, schema]));
     tree.schemas = schemas.map(({ name }) => ({
       name,
-      open: before.get(name)?.open ?? (schemas.length === 1 || name === "public"),
+      open:
+        before.get(name)?.open ??
+        (schemas.length === 1 || name === "public" || name === database.database),
       objects: null,
       loading: false,
       error: "",
@@ -214,12 +216,12 @@ export function disconnect(id: number) {
   explorers.delete(id);
 }
 
-/** Opens a query pane on the first rows of a table or view. */
+/** Opens a query pane on the first rows of a table or view, or documents of a collection. */
 export function browse(database: Database, object: DatabaseObject) {
-  if (hasRows(object.kind)) openQuery(database, selectFrom(object), true);
+  if (hasRows(object.kind)) openQuery(database, firstRows(database.kind, object), true);
 }
 
-/** Opens a query pane holding the statement that creates an object. */
+/** Opens a query pane holding the statement that creates an object, or the indexes of a collection. */
 export async function showDefinition(database: Database, object: DatabaseObject) {
   const tree = explorer(database.id);
   if (tree.session === null) return;

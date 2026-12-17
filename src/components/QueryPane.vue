@@ -36,9 +36,10 @@ import {
   type Pane,
   type QueryContent,
 } from "../state/workspace";
+import DatabaseLogo from "./DatabaseLogo.vue";
 import IconButton from "./IconButton.vue";
+import QueryEditor from "./QueryEditor.vue";
 import ResultGrid from "./ResultGrid.vue";
-import SqlEditor from "./SqlEditor.vue";
 
 const props = defineProps<{
   pane: Pane;
@@ -49,9 +50,11 @@ const props = defineProps<{
 }>();
 
 const database = computed(() => databaseOf(props.content.database));
-const editor = ref<InstanceType<typeof SqlEditor>>();
+const editor = ref<InstanceType<typeof QueryEditor>>();
+const kind = computed(() => database.value?.kind ?? "postgres");
 const session = reactive({ id: null as number | null, server: "", connecting: false, error: "" });
 const names = shallowRef<SQLNamespace>({});
+const collections = shallowRef<string[]>([]);
 const running = ref(false);
 const outcome = shallowRef<QueryOutcome | null>(null);
 /** Where the text that ran starts in the editor. */
@@ -94,11 +97,19 @@ async function open() {
   session.connecting = false;
 }
 
-/** Tables and columns for completion: \`{ schema: { table: [columns] } }\`. */
+/**
+ * Tables and columns for completion: \`{ schema: { table: [columns] } }\`;
+ * collections for MongoDB.
+ */
 async function loadNames(id: number) {
   try {
+    const found = await listNames(id);
+    if (kind.value === "mongo") {
+      collections.value = found.map(({ relation }) => relation);
+      return;
+    }
     const namespace: Record<string, Record<string, string[]>> = {};
-    for (const { schema, relation, column } of await listNames(id)) {
+    for (const { schema, relation, column } of found) {
       ((namespace[schema] ??= {})[relation] ??= []).push(column);
     }
     names.value = namespace;
@@ -162,7 +173,7 @@ function drag(event: PointerEvent) {
 
 function describeResult(index: number): string {
   const set = outcome.value!.results[index]!;
-  return `${index + 1} · ${summarize(set)}`;
+  return `${index + 1} · ${summarize(set, kind.value)}`;
 }
 
 onMounted(() => {
@@ -192,6 +203,7 @@ watch(
   >
     <header>
       <template v-if="database">
+        <DatabaseLogo :kind="database.kind" tinted />
         <span class="name truncate">{{ database.name }}</span>
         <span class="place truncate">{{ placeOf(database) }}</span>
         <span v-if="session.server" class="server">{{ session.server }}</span>
@@ -201,7 +213,9 @@ watch(
           :title="
             database.writable
               ? 'Statements may change data: edit the database to make it read only'
-              : 'Every transaction is read only: edit the database to allow writes'
+              : database.kind === 'mongo'
+                ? 'Methods that write are refused: edit the database to allow writes'
+                : 'Every transaction is read only: edit the database to allow writes'
           "
           >{{ database.writable ? "Writes allowed" : "Read only" }}</span
         >
@@ -241,10 +255,12 @@ watch(
 
     <div class="body">
       <div class="editor" :style="{ flexBasis: `${split * 100}%` }">
-        <SqlEditor
+        <QueryEditor
           ref="editor"
+          :kind="kind"
           :initial="content.sql"
           :names="names"
+          :collections="collections"
           :font-size="preferences.fontSize"
           @run="run"
         />
@@ -269,7 +285,7 @@ watch(
               </button>
             </template>
             <span v-else-if="result" class="summary">
-              {{ summarize(result) }}
+              {{ summarize(result, kind) }}
             </span>
             <span class="spacer" />
             <span v-if="running" class="time">Running…</span>
@@ -288,7 +304,11 @@ watch(
               The statements before it ran: their results are above.
             </p>
           </div>
-          <p v-if="outcome.cut" class="note">
+          <p v-if="outcome.cut && kind === 'mongo'" class="note">
+            Stopped after {{ formatCount(cutAt) }} documents. Add <code>.limit()</code>, or a
+            filter, to see others.
+          </p>
+          <p v-else-if="outcome.cut" class="note">
             Stopped after {{ formatCount(cutAt) }} rows. Add a <code>LIMIT</code>, or a condition,
             to see others.
           </p>
@@ -301,6 +321,11 @@ watch(
             :font-size="Math.max(preferences.fontSize - 1, 9)"
           />
         </template>
+        <p v-else-if="session.id !== null && kind === 'mongo'" class="note">
+          Ctrl+Enter runs the selection, or everything, written as in mongosh:
+          <code>db.books.find({ year: { $gt: 2000 } }).sort({ year: -1 })</code>. Each statement
+          shows its documents here, up to 10,000.
+        </p>
         <p v-else-if="session.id !== null" class="note">
           Ctrl+Enter runs the selection, or everything. Each statement shows its rows here, up to
           10,000.

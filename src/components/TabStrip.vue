@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { inkOn } from "../model/colours";
 import { panesOf } from "../model/layout";
+import { databaseOf } from "../state/databases";
 import { openMenu } from "../state/interface";
 import {
   activateTab,
@@ -13,6 +14,7 @@ import {
   tabs,
   type Tab,
 } from "../state/workspace";
+import DatabaseLogo from "./DatabaseLogo.vue";
 import Icon from "./Icon.vue";
 import IconButton from "./IconButton.vue";
 
@@ -119,7 +121,12 @@ function scroll(event: WheelEvent) {
       @auxclick.middle="closeTab(tab.id)"
       @contextmenu="showMenu($event, tab)"
     >
-      <Icon class="kind" :name="ICONS[pane.content.type]" />
+      <DatabaseLogo
+        v-if="pane.content.type === 'query' && databaseOf(pane.content.database)"
+        class="kind"
+        :kind="databaseOf(pane.content.database)!.kind"
+      />
+      <Icon v-else class="kind" :name="ICONS[pane.content.type]" />
       <span class="truncate">{{ label }}</span>
       <span v-if="others" class="others">+{{ others }}</span>
       <IconButton

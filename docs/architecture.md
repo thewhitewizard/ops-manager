@@ -5,8 +5,8 @@ src/                 Interface: Vue 3 and xterm.js
 src-tauri/           Desktop shell: exposes the core as commands
 crates/ops-core/     SSH configuration, connections, shells, Docker, commands, routines,
                      assistant, tunnels, databases, files, copies
-crates/ops-demo/     Local SSH server with a fake Docker engine and files, and a throwaway
-                     Postgres server when Postgres is installed
+crates/ops-demo/     Local SSH server with a fake Docker engine and files, and throwaway
+                     Postgres and MongoDB servers when they are installed
 ```
 
 Dependencies go one way: the interface calls `src-tauri`, which calls `ops-core`. The core knows
@@ -66,14 +66,13 @@ read with `docker inspect` by name: the name stays when Compose creates the cont
 
 `Databases` keeps saved databases in `databases.json` and their passwords in a `Vault`: the desktop
 shell gives the keychain of the system (`keyring`), with a service of its own for each data folder,
-so test instances never touch the real entries. `Kind` only knows Postgres; another kind of server
-would bring its own session and catalog, and share the rest.
+so test instances never touch the real entries. `Kind` is Postgres or MongoDB: each brings its own
+session and catalog, behind one `Session` enum, and shares the rest.
 
 - A session is a `tokio-postgres` client over a stream Ops Manager makes: a socket of this computer,
   or an SSH channel through a `Route`, the part of tunnels that finds the connection and the
   address of a container, moved to `route.rs` to be shared. The channel goes through the same
-  copy as tunnels, as a channel nobody reads blocks the whole connection. A client that could not
-  talk through a channel, such as MongoDB's, would get a tunnel instead.
+  copy as tunnels, as a channel nobody reads blocks the whole connection.
 - The stream is an enum, not a trait object: futures holding `Box<dyn …>` with the TLS connector
   could not be proven `Send`, which Tauri commands need.
 - Read only is `SET default_transaction_read_only = on` after connecting, not a startup option:
@@ -86,14 +85,42 @@ would bring its own session and catalog, and share the rest.
   `pg_get_functiondef`; Postgres has nothing for tables, so their `CREATE TABLE` is put together
   from columns, constraints and indexes.
 - Containers that run Postgres are recognised by their image. `docker inspect` is given a template
-  that prints `POSTGRES_USER` and `POSTGRES_DB` only: the password never leaves the host.
+  that prints only users and database names, such as `POSTGRES_USER` and `POSTGRES_DB`: the
+  password never leaves the host.
 - A lost connection is opened again when the session is next used, through a route that never asks
   questions.
+
+MongoDB:
+
+- The official driver makes its connections itself and cannot be handed a stream. Through a host,
+  `relay.rs` listens on a port of `127.0.0.1` chosen by the system and sends each connection
+  through the `Route`; the port closes with the session. The driver is told to talk to that one
+  server only (`directConnection`): the members of a replica set may not be reachable. It checks
+  certificates against public authorities only, and through a host it connects to `127.0.0.1`, so
+  a verified certificate is refused there.
+- `shell.rs` reads the part of the `mongosh` language Ops Manager runs: `db.<collection>.<method>(…)`
+  with chained calls, `getSiblingDB`, `getCollection`, `use`, `show`, and values written as in the
+  shell (`ObjectId`, `ISODate`, `NumberLong`, regular expressions…). No JavaScript runs. It also
+  writes values back that way, for definitions.
+- MongoDB has no read-only transactions: a database that does not allow writes has its writing
+  methods, `$out` and `$merge` stages, and commands not known to read refused before anything is
+  sent, for the whole text.
+- Documents become rows: a column for each field at the top, `_id` first. Documents and arrays are
+  relaxed Extended JSON, for the reader; other values are written as the shell writes them. A cursor
+  past 10,000 documents is dropped, which closes it on the server. **Stop** drops what runs.
+- The tree shows databases (only those the user may list, and always its own), collections and
+  views; indexes take the place of columns. Collections get a number from the session, in the place
+  of an `oid`.
+- Containers that run MongoDB are recognised by their image, `mongo-express` left out. The same
+  `docker inspect` template prints the users and databases of the official and Bitnami images.
 
 The interface keeps one session for the tree of each database, and one for each query pane, closed
 with it. A password typed in the app is kept in memory until it closes. `model/databases.ts` turns
 the positions Postgres gives, in characters, into offsets of the editor, which counts some
-characters twice. The editor is CodeMirror; the grid draws only the rows in view.
+characters twice; MongoDB errors are placed the same way, at the method that failed. The editor is
+CodeMirror, with SQL for Postgres and JavaScript colours for MongoDB, whose completion of
+collections, methods and operators is in `model/mongo.ts`. The grid draws only the rows in view.
+`DatabaseLogo.vue` holds the logos of the servers, from Simple Icons (CC0).
 
 ### Checks
 

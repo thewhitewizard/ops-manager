@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import {
   autocompletion,
+  type CompletionContext,
+  type CompletionResult,
   closeBrackets,
   closeBracketsKeymap,
   completionKeymap,
 } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { javascriptLanguage } from "@codemirror/lang-javascript";
 import { PostgreSQL, sql, type SQLNamespace } from "@codemirror/lang-sql";
 import { bracketMatching, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { Compartment, EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
@@ -22,11 +25,17 @@ import {
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import type { DatabaseKind } from "../ipc";
+import { suggest } from "../model/mongo";
 
+/** SQL for Postgres, the language of its shell for MongoDB. */
 const props = defineProps<{
+  kind: DatabaseKind;
   initial: string;
-  /** Tables and their columns, by schema. */
+  /** Postgres: tables and their columns, by schema. */
   names: SQLNamespace;
+  /** MongoDB: collections of the database `db` stands for. */
+  collections: readonly string[];
   fontSize: number;
 }>();
 const emit = defineEmits<{ run: [] }>();
@@ -107,9 +116,31 @@ const theme = EditorView.theme({
   ".cm-completionDetail": { color: "var(--text-faint)", fontStyle: "normal", marginLeft: "8px" },
 });
 
-function languageOf(names: SQLNamespace) {
-  return sql({ dialect: PostgreSQL, schema: names, defaultSchema: "public" });
+/** Collections, methods and operators, as the shell proposes them. */
+function mongoCompletion(collections: readonly string[]) {
+  return (context: CompletionContext): CompletionResult | null => {
+    const line = context.state.doc.lineAt(context.pos);
+    const before = line.text.slice(0, context.pos - line.from);
+    const found = suggest(before, collections);
+    if (!found) return null;
+    return { from: line.from + found.from, options: found.options, validFor: /^[\w$]*$/ };
+  };
 }
+
+function languageOf() {
+  if (props.kind === "mongo") {
+    return [
+      javascriptLanguage,
+      javascriptLanguage.data.of({ autocomplete: mongoCompletion(props.collections) }),
+    ];
+  }
+  return sql({ dialect: PostgreSQL, schema: props.names, defaultSchema: "public" });
+}
+
+const PLACEHOLDERS: Record<DatabaseKind, string> = {
+  postgres: "SQL to run. Ctrl+Enter runs the selection, or everything.",
+  mongo: "db.collection.find({ field: value }), as in mongosh. Ctrl+Enter runs it.",
+};
 
 function sizeOf(pixels: number) {
   return EditorView.theme({ "&": { fontSize: `${pixels}px` } });
@@ -129,7 +160,7 @@ onMounted(() => {
         bracketMatching(),
         closeBrackets(),
         autocompletion({ icons: false }),
-        placeholder("SQL to run. Ctrl+Enter runs the selection, or everything."),
+        placeholder(PLACEHOLDERS[props.kind]),
         Prec.highest(keymap.of([{ key: "Mod-Enter", run: () => (emit("run"), true) }])),
         keymap.of([
           ...closeBracketsKeymap,
@@ -138,12 +169,15 @@ onMounted(() => {
           ...completionKeymap,
           indentWithTab,
         ]),
-        language.of(languageOf(props.names)),
+        language.of(languageOf()),
         size.of(sizeOf(props.fontSize)),
         syntaxHighlighting(highlight),
         errorField,
         theme,
-        EditorView.contentAttributes.of({ "aria-label": "SQL", spellcheck: "false" }),
+        EditorView.contentAttributes.of({
+          "aria-label": props.kind === "mongo" ? "Query" : "SQL",
+          spellcheck: "false",
+        }),
       ],
     }),
   });
@@ -151,9 +185,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => view?.destroy());
 
-watch(
-  () => props.names,
-  (names) => view?.dispatch({ effects: language.reconfigure(languageOf(names)) }),
+watch([() => props.names, () => props.collections], () =>
+  view?.dispatch({ effects: language.reconfigure(languageOf()) }),
 );
 watch(
   () => props.fontSize,
@@ -190,11 +223,11 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="host" class="sql-editor" />
+  <div ref="host" class="query-editor" />
 </template>
 
 <style scoped>
-.sql-editor {
+.query-editor {
   height: 100%;
   min-height: 0;
 }

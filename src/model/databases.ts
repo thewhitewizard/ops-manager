@@ -1,6 +1,6 @@
 /** Wording and shaping of what database servers say. */
 
-import type { Database, DatabaseObject, ObjectKind, ResultSet } from "../ipc";
+import type { Database, DatabaseKind, DatabaseObject, ObjectKind, ResultSet } from "../ipc";
 import { describeTarget } from "./tunnels";
 
 /** Where a database is, for the user. */
@@ -19,12 +19,17 @@ function plural(count: number, word: string): string {
   return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
 }
 
-/** What a statement gave, in a few words. */
-export function summarize({ columns, rows, count, truncated }: ResultSet): string {
+/** What a statement gave, in a few words: rows of Postgres, documents of MongoDB. */
+export function summarize(
+  { columns, rows, count, truncated }: ResultSet,
+  kind: DatabaseKind = "postgres",
+): string {
+  const unit = kind === "mongo" ? "document" : "row";
+  if (kind === "mongo" && columns.length === 1 && columns[0] === "count") return "Count";
   if (columns.length) {
-    return truncated ? `First ${plural(rows.length, "row")}` : plural(count, "row");
+    return truncated ? `First ${plural(rows.length, unit)}` : plural(count, unit);
   }
-  return count ? `${plural(count, "row")} changed` : "Done";
+  return count ? `${plural(count, unit)} changed` : "Done";
 }
 
 /** The planner's estimate, rounded: it is not a count. */
@@ -37,6 +42,7 @@ export function describeEstimate(rows: number | null): string {
 
 export const KIND_LABELS: Record<ObjectKind, string> = {
   table: "Tables",
+  collection: "Collections",
   view: "Views",
   materializedView: "Materialized views",
   foreignTable: "Foreign tables",
@@ -73,6 +79,25 @@ export function hasColumns(kind: ObjectKind): boolean {
 export function selectFrom({ qualified }: Pick<DatabaseObject, "qualified">, limit = 100): string {
   return `SELECT *\nFROM ${qualified}\nLIMIT ${limit};\n`;
 }
+
+/** What shows the first rows of a table, or the first documents of a collection. */
+export function firstRows(
+  kind: DatabaseKind,
+  object: Pick<DatabaseObject, "qualified">,
+  limit = 100,
+): string {
+  return kind === "mongo"
+    ? `${object.qualified}.find({}).limit(${limit})\n`
+    : selectFrom(object, limit);
+}
+
+/** The port servers of a kind listen on, unless told otherwise. */
+export const DEFAULT_PORTS: Record<DatabaseKind, number> = { postgres: 5432, mongo: 27017 };
+
+export const KIND_NAMES: Record<DatabaseKind, string> = {
+  postgres: "Postgres",
+  mongo: "MongoDB",
+};
 
 /** The selection when there is one, or everything; and where it starts. */
 export function statementToRun(

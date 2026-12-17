@@ -105,6 +105,27 @@ impl Files {
         })
     }
 
+    /// Where a process of the host is, read through the session already open,
+    /// if any: servers that allow few sessions at once (`MaxSessions`) may
+    /// have no room left for a command. What runs in the foreground of its
+    /// terminal counts first, as for [`crate::whereabouts::LIST`].
+    pub async fn whereabouts(&self, process: u32) -> Option<String> {
+        let session = self.0.lock().await.clone()?;
+        let mut stat = Vec::new();
+        let mut file = session.open(format!("/proc/{process}/stat")).await.ok()?;
+        let read = (&mut file).take(4096).read_to_end(&mut stat).await;
+        let _ = file.close().await;
+        read.ok()?;
+        let foreground = crate::whereabouts::foreground(&String::from_utf8_lossy(&stat));
+        for process in foreground.into_iter().chain([process]) {
+            if let Ok(folder) = session.read_link(format!("/proc/{process}/cwd")).await {
+                let folder = folder.to_string();
+                return Some(folder.trim_end_matches(" (deleted)").to_owned());
+            }
+        }
+        None
+    }
+
     async fn session(&self, connection: &Connection) -> Result<Arc<SftpSession>> {
         let mut session = self.0.lock().await;
         if let Some(session) = &*session {

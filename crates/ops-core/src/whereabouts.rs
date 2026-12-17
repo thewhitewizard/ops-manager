@@ -49,6 +49,13 @@ fn parse_line(line: &str) -> Option<Terminal> {
     })
 }
 
+/// The process in the foreground of a terminal, from the `stat` of its shell.
+pub(crate) fn foreground(stat: &str) -> Option<u32> {
+    let (_, fields) = stat.rsplit_once(") ")?;
+    let process = fields.split(' ').nth(5)?.parse().ok()?;
+    (process > 0).then_some(process)
+}
+
 /// Tells which process is behind each shell. `known` are the shells still open,
 /// the oldest first, with their process once it was found. Nothing is guessed
 /// when the numbers differ, as while a shell closes.
@@ -85,6 +92,14 @@ mod tests {
         assert_eq!(terminals[0].folder, "");
         assert_eq!(terminals[1].folder, "/old");
         assert_eq!(terminals[2].folder, "/srv/my app");
+    }
+
+    #[test]
+    fn finds_what_runs_in_the_foreground() {
+        let stat = "4242 (bash) S 4100 4242 4242 34817 5151 4194304 2290 ...";
+        assert_eq!(foreground(stat), Some(5151));
+        assert_eq!(foreground("4242 (my (odd) shell) S 1 2 3 4 77 0"), Some(77));
+        assert_eq!(foreground("4242 (bash) S 1 2 3 0 -1 0"), None);
     }
 
     #[test]

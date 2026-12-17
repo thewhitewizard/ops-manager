@@ -11,6 +11,8 @@ export interface Browser {
   following: boolean;
   /** Whether the last shell could be followed. */
   located: boolean;
+  /** Why the host could not tell where the shell is, the last time it was asked. */
+  unreachable: string;
   /** What went wrong when there is no folder to show. */
   error: string;
   /** By path. */
@@ -26,6 +28,7 @@ export function browserOf(alias: string): Browser {
       root: "",
       following: true,
       located: true,
+      unreachable: "",
       error: "",
       listings: new Map(),
       expanded: new Set(),
@@ -54,7 +57,16 @@ export async function followShell(alias: string, shell: number | null) {
   const browser = browserOf(alias);
   if (browser.following && shell !== null) {
     // Undefined when the host did not answer, which says nothing about the shell.
-    const folder = await locateShell(shell).catch(() => undefined);
+    const folder = await locateShell(shell).then(
+      (folder) => {
+        browser.unreachable = "";
+        return folder;
+      },
+      (error) => {
+        browser.unreachable = toCommandError(error).message;
+        return undefined;
+      },
+    );
     if (folder !== undefined) browser.located = folder !== null;
     if (folder && browser.following && folder !== browser.root) {
       browser.root = folder;

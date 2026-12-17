@@ -334,14 +334,15 @@ impl server::Handler for Client {
         name: &str,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        self.rooms.remove(&id);
+        // Like OpenSSH, the files take a session for as long as they are read.
+        let room = self.rooms.remove(&id);
         match self.channels.remove(&id) {
             Some(channel) if name == "sftp" => {
                 session.channel_success(id)?;
-                tokio::spawn(russh_sftp::server::run(
-                    channel.into_stream(),
-                    Files::default(),
-                ));
+                tokio::spawn(async move {
+                    let _room = room;
+                    russh_sftp::server::run(channel.into_stream(), Files::default()).await;
+                });
                 Ok(())
             }
             _ => session.channel_failure(id),

@@ -285,12 +285,17 @@ impl Workspace {
         let place = lock(&self.shells)
             .get(&id)
             .and_then(|open| open.place.as_ref())
-            .map(|place| (place.link.clone(), place.program.clone()));
-        let Some((link, program)) = place else {
+            .map(|place| (place.link.clone(), place.program.clone(), place.process));
+        let Some((link, program, process)) = place else {
             return Ok(None);
         };
         let folder = match program {
             Program::LoginShell => {
+                if let Some(process) = process
+                    && let Some(folder) = link.files.whereabouts(process).await
+                {
+                    return Ok(Some(folder).filter(|folder| folder.starts_with('/')));
+                }
                 let output = link.connection.exec(whereabouts::LIST).await?;
                 self.locate(id, &link, &whereabouts::parse(&output.stdout))
             }

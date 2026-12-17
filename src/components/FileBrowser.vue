@@ -46,6 +46,8 @@ const loading = computed(
 );
 const hint = computed(() => {
   if (!browser.value.following) return "";
+  if (browser.value.unreachable)
+    return `Cannot tell where the shell is: ${browser.value.unreachable}`;
   return browser.value.located ? "Follows the shell" : "This shell cannot be followed";
 });
 
@@ -164,7 +166,7 @@ function fold(row: EntryRow, expand: boolean) {
 <template>
   <div ref="root" class="files" :class="{ receiving: dropTarget }">
     <div class="toolbar">
-      <span class="truncate">
+      <span class="truncate" :class="{ unreachable: browser.unreachable }" :title="hint">
         {{ dropTarget ? `Send to ${baseName(dropTarget)}` : hint }}
       </span>
       <span class="buttons">
@@ -357,6 +359,10 @@ li {
   width: 14px;
   height: 14px;
   color: var(--text-faint);
+}
+
+.unreachable {
+  color: var(--warn);
 }
 
 .folder .kind {

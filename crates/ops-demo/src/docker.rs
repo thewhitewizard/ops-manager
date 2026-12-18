@@ -1,6 +1,6 @@
 //! Just enough of the Docker command line to answer Ops Manager.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::json;
 
@@ -103,20 +103,90 @@ const CONTAINERS: &[Fixture] = &[
     },
 ];
 
-const USAGE: &str = r#"{"Active":"7","Reclaimable":"6.1GB (38%)","Size":"16.2GB","TotalCount":"19","Type":"Images"}
-{"Active":"5","Reclaimable":"41.2MB (9%)","Size":"460MB","TotalCount":"8","Type":"Containers"}
-{"Active":"4","Reclaimable":"310MB (3%)","Size":"9.4GB","TotalCount":"6","Type":"Local Volumes"}
-{"Active":"0","Reclaimable":"5.3GB","Size":"5.3GB","TotalCount":"84","Type":"Build Cache"}
-"#;
+const MB: u64 = 1_000_000;
+
+/// An image no container of the list uses.
+struct Leftover {
+    /// Empty for what builds leave behind.
+    name: &'static str,
+    tag: &'static str,
+    created: &'static str,
+    size: u64,
+    /// The part shared with no other image.
+    own: u64,
+}
+
+const LEFTOVERS: &[Leftover] = &[
+    Leftover {
+        name: "ghcr.io/acme/bookshop-web",
+        tag: "2.4.0",
+        created: "2 weeks ago",
+        size: 1240 * MB,
+        own: 310 * MB,
+    },
+    Leftover {
+        name: "ghcr.io/acme/bookshop-api",
+        tag: "2.3.2",
+        created: "5 weeks ago",
+        size: 980 * MB,
+        own: 270 * MB,
+    },
+    Leftover {
+        name: "postgres",
+        tag: "16-alpine",
+        created: "4 months ago",
+        size: 276 * MB,
+        own: 268 * MB,
+    },
+    Leftover {
+        name: "amacneil/dbmate",
+        tag: "2.28",
+        created: "3 months ago",
+        size: 41 * MB,
+        own: 33 * MB,
+    },
+    Leftover {
+        name: "",
+        tag: "",
+        created: "3 days ago",
+        size: 1250 * MB,
+        own: 420 * MB,
+    },
+    Leftover {
+        name: "",
+        tag: "",
+        created: "6 days ago",
+        size: 1230 * MB,
+        own: 390 * MB,
+    },
+];
+/// The image a container started using since it was listed.
+const TAKEN: &str = "ghcr.io/acme/bookshop-web:2.4.0";
+
+/// What the images in use take, and the layers the others share.
+const USED_IMAGES: u64 = 9100 * MB;
+const SHARED_LAYERS: u64 = 2400 * MB;
+const BUILD_CACHE: u64 = 5300 * MB;
+const VOLUMES: u64 = 9400 * MB;
+
+impl Leftover {
+    fn reference(&self) -> String {
+        format!("{}:{}", self.name, self.tag)
+    }
+}
 
 /// Address of the first container; the others follow.
 const FIRST_ADDRESS: u8 = 2;
 
-/// A fake engine, which remembers the containers started and stopped.
+/// A fake engine, which remembers the containers started and stopped, and the
+/// images deleted.
 #[derive(Default)]
 pub struct Docker {
     /// Whether a container runs, for those that changed since the beginning.
     changed: HashMap<usize, bool>,
+    /// The leftovers deleted since.
+    deleted: HashSet<usize>,
+    cache_deleted: bool,
 }
 
 impl Docker {
@@ -150,10 +220,30 @@ impl Docker {
                 text: "/var/lib/docker\n".into(),
                 status: 0,
             },
-            "system" => Reply::Text {
-                text: USAGE.into(),
+            "system" if arguments.starts_with("system df --verbose --format ") => Reply::Text {
+                text: self.leftovers(),
                 status: 0,
             },
+            "system" if arguments.starts_with("system df --format ") => Reply::Text {
+                text: self.usage(),
+                status: 0,
+            },
+            "rmi" => self.delete_image(arguments),
+            "image" if arguments == "image prune -f" => {
+                let freed = self.delete(|leftover| leftover.name.is_empty());
+                Reply::Text {
+                    text: format!("Total reclaimed space: {}\n", megabytes(freed)),
+                    status: 0,
+                }
+            }
+            "builder" if arguments == "builder prune -f" => {
+                let freed = megabytes(self.build_cache());
+                self.cache_deleted = true;
+                Reply::Text {
+                    text: format!("ID\tRECLAIMABLE\tSIZE\tLAST ACCESSED\nTotal:\t{freed}\n"),
+                    status: 0,
+                }
+            }
             "logs" if arguments.contains(" --follow ") || arguments.contains(" -f ") => {
                 Reply::Logs(name_of(arguments))
             }
@@ -204,6 +294,101 @@ impl Docker {
         })
     }
 
+    /// What was freed on the disk since the beginning.
+    pub fn freed(&self) -> u64 {
+        let images = self.deleted.iter().map(|index| LEFTOVERS[*index].own);
+        images.sum::<u64>() + BUILD_CACHE - self.build_cache()
+    }
+
+    fn build_cache(&self) -> u64 {
+        if self.cache_deleted { 0 } else { BUILD_CACHE }
+    }
+
+    /// The images nothing uses that are still there.
+    fn left(&self) -> impl Iterator<Item = (usize, &'static Leftover)> {
+        LEFTOVERS
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !self.deleted.contains(index))
+    }
+
+    /// Deletes leftovers and returns the space they took.
+    fn delete(&mut self, chosen: impl Fn(&Leftover) -> bool) -> u64 {
+        let found: Vec<_> = self.left().filter(|(_, left)| chosen(left)).collect();
+        self.deleted.extend(found.iter().map(|(index, _)| *index));
+        found.iter().map(|(_, leftover)| leftover.own).sum()
+    }
+
+    fn delete_image(&mut self, arguments: &str) -> Reply {
+        let reference = arguments.strip_prefix("rmi ").unwrap_or_default();
+        if reference == TAKEN {
+            return Reply::Error {
+                text: "Error response from daemon: conflict: unable to remove repository \
+                       reference \"ghcr.io/acme/bookshop-web:2.4.0\" (must force) - container \
+                       5b0c8e1fd2a7 is using its referenced image 3f9a1c27be40\n",
+                status: 1,
+            };
+        }
+        if self.delete(|leftover| leftover.reference() == reference) == 0 {
+            return Reply::Error {
+                text: "Error response from daemon: No such image\n",
+                status: 1,
+            };
+        }
+        Reply::Text {
+            text: format!("Untagged: {reference}\nDeleted: sha256:{}\n", id(0)),
+            status: 0,
+        }
+    }
+
+    fn usage(&self) -> String {
+        let unused = SHARED_LAYERS + self.left().map(|(_, left)| left.own).sum::<u64>();
+        let cache = self.build_cache();
+        let lines = [
+            ("Images", USED_IMAGES + unused, unused),
+            ("Containers", 460 * MB, 41 * MB),
+            ("Local Volumes", VOLUMES, 310 * MB),
+            ("Build Cache", cache, cache),
+        ];
+        let lines = lines.iter().map(|(kind, size, unused)| {
+            let line = json!({
+                "Type": kind,
+                "Size": megabytes(*size),
+                "Reclaimable": megabytes(*unused),
+            });
+            format!("{line}\n")
+        });
+        lines.collect()
+    }
+
+    /// Answers the format Ops Manager asks for.
+    fn leftovers(&self) -> String {
+        let used = CONTAINERS.iter().map(|container| {
+            let (name, tag) = container.image.split_once(':').unwrap_or_default();
+            json!({
+                "type": "image", "repository": name, "tag": tag, "containers": "1",
+                "created": "3 weeks ago", "size": "900MB", "own": "400MB",
+            })
+        });
+        let named = |text: &'static str| if text.is_empty() { "<none>" } else { text };
+        let unused = self.left().map(|(_, leftover)| {
+            json!({
+                "type": "image", "repository": named(leftover.name), "tag": named(leftover.tag),
+                "containers": "0", "created": leftover.created,
+                "size": megabytes(leftover.size), "own": megabytes(leftover.own),
+            })
+        });
+        let others = [
+            json!({
+                "type": "cache", "size": megabytes(self.build_cache()),
+                "inUse": "false", "shared": "false",
+            }),
+            json!({ "type": "volume", "size": megabytes(VOLUMES) }),
+        ];
+        let lines = used.chain(unused).chain(others);
+        lines.map(|line| format!("{line}\n")).collect()
+    }
+
     /// State and status of a container.
     fn state(&self, index: usize) -> (&'static str, &'static str) {
         match self.changed.get(&index) {
@@ -244,6 +429,10 @@ impl Docker {
         let header = format!("{:<20} {:<34} STATUS\n", "NAMES", "IMAGE");
         std::iter::once(header).chain(rows).collect()
     }
+}
+
+fn megabytes(size: u64) -> String {
+    format!("{}MB", size / MB)
 }
 
 fn recent_logs(name: &str) -> String {

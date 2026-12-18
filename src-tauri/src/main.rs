@@ -97,6 +97,8 @@ fn main() {
             commands::launch_claude,
             commands::create_project,
             commands::docker_usage,
+            commands::docker_leftovers,
+            commands::clean_up_docker,
             commands::list_folder,
             commands::read_file,
             commands::locate_shell,

@@ -148,6 +148,11 @@ impl Client {
         docker.answer(command, self.options.docker_needs_sudo)
     }
 
+    fn freed(&self) -> u64 {
+        let docker = self.docker.lock().unwrap_or_else(PoisonError::into_inner);
+        docker.freed()
+    }
+
     fn ask_tmux(&self, command: &str) -> Option<Reply> {
         let mut tmux = self.tmux.lock().unwrap_or_else(PoisonError::into_inner);
         let answer = tmux.answer(command)?;
@@ -383,7 +388,7 @@ impl server::Handler for Client {
         let answer = self
             .describe(&command)
             .or_else(|| self.ask_docker(&command))
-            .or_else(|| disk::answer(&command))
+            .or_else(|| disk::answer(&command, self.freed()))
             .or_else(|| usage::answer(&command, &self.options.name))
             .or_else(|| self.ask_sessions(&command))
             .or_else(|| self.tell_folders(&command))

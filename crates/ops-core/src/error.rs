@@ -95,6 +95,9 @@ pub enum Error {
     #[error("Invalid container identifier")]
     InvalidContainerId,
 
+    #[error("Invalid image name")]
+    InvalidImageReference,
+
     #[error("Add {0} first")]
     Missing(&'static str),
 

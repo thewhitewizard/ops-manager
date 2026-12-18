@@ -12,6 +12,7 @@ import PaneArea from "./components/PaneArea.vue";
 import PrepareCommand from "./components/PrepareCommand.vue";
 import QuestionDialog from "./components/QuestionDialog.vue";
 import RoutineEditor from "./components/RoutineEditor.vue";
+import CleanUpDocker from "./components/CleanUpDocker.vue";
 import CloseWindow from "./components/CloseWindow.vue";
 import ConfirmBroadcast from "./components/ConfirmBroadcast.vue";
 import ControlContainers from "./components/ControlContainers.vue";
@@ -79,6 +80,11 @@ import { tabs } from "./state/workspace";
       <NewProject v-else-if="overlay.dialog.type === 'newProject'" :alias="overlay.dialog.alias" />
       <HostConnections
         v-else-if="overlay.dialog.type === 'hostConnections'"
+        :key="overlay.dialog.alias"
+        :alias="overlay.dialog.alias"
+      />
+      <CleanUpDocker
+        v-else-if="overlay.dialog.type === 'cleanUpDocker'"
         :key="overlay.dialog.alias"
         :alias="overlay.dialog.alias"
       />

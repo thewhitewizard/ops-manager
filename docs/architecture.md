@@ -33,6 +33,24 @@ report the disk below. What Docker stores comes from `docker system df`, asked e
 most because the server has to measure its volumes. Shared layers can make it exceed the used
 space; the interface then scales it down.
 
+### Cleaning up Docker
+
+`docker/cleanup.rs` reads `docker system df --verbose` when the dialog opens, then deletes what was chosen.
+
+- `docker system prune`, `docker image prune -a`, `docker volume prune` and `docker rmi -f` are never used. A
+  named image goes with a `docker rmi <reference>` of its own: Docker then refuses one that a container
+  uses, even stopped, and its words are shown.
+- References come from the host: `ImageReference` only lets through a name with a tag, without anything a
+  shell reads. An image whose name does not pass, or whose containers Docker cannot count, is not offered.
+- Docker gives the first name of an image only. When it has others, `docker rmi` removes the name and
+  frees nothing, which is reported as such.
+- Commands run one after the other, images first: the cache they share layers with can then go too.
+- Docker tells what it freed for the cache and the unnamed images, not for named ones: no figure is made
+  up for these.
+- Without an answer after 10 minutes, or when the connection is lost, the result is unknown, as the
+  program goes on without its channel. Nothing more is asked after that.
+- `state/cleanup.ts` keeps a clean-up and its report, so that the dialog can be closed meanwhile.
+
 ### SSH sessions
 
 `sessions` finds the processes titled `sshd: user@pts/0`, or `sshd-session:` since OpenSSH 9.8, in

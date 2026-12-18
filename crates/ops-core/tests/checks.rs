@@ -173,7 +173,7 @@ async fn reads_certificates_even_when_they_are_refused() {
     let (checks, told) = listen(&bench);
     let expires = Timestamp::now() + (12 * 24).hours();
 
-    let mut parameters = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap();
+    let mut parameters = rcgen::CertificateParams::new(vec!["127.0.0.1".into()]).unwrap();
     let not_after = expires.as_second();
     parameters.not_after = rcgen::date_time_ymd(1970, 1, 1) + Duration::from_secs(not_after as u64);
     let key = rcgen::KeyPair::generate().unwrap();
@@ -196,8 +196,9 @@ async fn reads_certificates_even_when_they_are_refused() {
         }
     });
 
+    // Not "localhost": Windows tries IPv6 first, and waits two seconds each time.
     let id = checks
-        .save(check(format!("https://localhost:{port}/"), None))
+        .save(check(format!("https://127.0.0.1:{port}/"), None))
         .unwrap();
     let status = status(&checks, id).await;
     assert_eq!(status.state, State::Down);

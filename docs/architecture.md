@@ -132,7 +132,28 @@ is refused, so that its end date is known.
 
 - A check from a host uses the open connection, or opens one with a prompter that declines every
   question. A host that needs the user is not tried again until it is connected.
+- A host that forbids tunnels leaves the check `Blocked`, not `Down`: the service was not asked.
 - Every request has 10 seconds in all, connection included, and reads 256 KiB of the answer at most.
+- The answer to a check that was changed, paused or deleted in the meantime is dropped: each request has
+  a ticket.
+- `checks/watch.rs` decides what deserves a notification, and holds the thresholds of certificates. The
+  interface gets `ending` with each check, and only counts the days.
+
+### Notifications
+
+Checks tell their `Observer` about an `Alert`, and `list_disks` shows `Alerts` every reading of disks.
+`Alerts` gathers for 5 seconds what both raise, then gives its own observer one `Notice`, with its words.
+The desktop shell only shows it.
+
+- A failure is told at the second one in a row. A request that could not be sent interrupts the row.
+- The certificates and disks that were told about are in `certificates.json` and `disks.json`, so that
+  nothing is repeated after a restart. A certificate is known by its check and its end date.
+- Nothing is read for the sake of a notification about a disk.
+- Windows shows the notifications of an application it knows by its identifier, which comes with the
+  shortcut the installer puts in the Start menu. Seen on Windows 11: installed, the banner shows with the
+  name and icon of the app. A bare `.exe` on a computer where it was never installed shows no banner,
+  and Windows reports no error. From `target/debug` or `target/release`, the notification plugin leaves
+  the identifier out.
 
 ### Files
 
@@ -255,8 +276,8 @@ block marked `run` at the end of a reply, read by `model/assistant.ts` once the 
 
 ### Life without a window
 
-Closing the window destroys it, and its shells with it. The process stays while a routine is
-active (`src-tauri/src/lifecycle.rs`).
+Closing the window destroys it, and its shells with it. The process stays while a routine or
+a check is active (`src-tauri/src/lifecycle.rs`), and so does the icon in the notification area.
 
 ## Interface
 

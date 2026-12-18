@@ -43,6 +43,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             max_sessions: if name == "bookshop-staging" { 2 } else { 10 },
             postgres: database.as_ref().map(|cluster| cluster.port),
             mongo: catalog.as_ref().map(|server| server.port),
+            forwarding: name != "atlas",
         };
         let host = DemoHost::start(options, port).await?;
         config.push_str(&format!(

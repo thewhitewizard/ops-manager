@@ -82,17 +82,22 @@ impl Bench {
     }
 
     pub async fn with_password(prompter: Scripted, password: Option<&str>) -> Self {
-        Self::build(prompter, password, None, None).await
+        Self::build(prompter, password, None, None, true).await
     }
 
     /// Its `bookshop-db-1` container leads to a Postgres server of this computer.
     pub async fn with_database(prompter: Scripted, postgres: u16) -> Self {
-        Self::build(prompter, None, Some(postgres), None).await
+        Self::build(prompter, None, Some(postgres), None, true).await
     }
 
     /// Its `catalog-mongo-1` container leads to a MongoDB server of this computer.
     pub async fn with_mongo(prompter: Scripted, mongo: u16) -> Self {
-        Self::build(prompter, None, None, Some(mongo)).await
+        Self::build(prompter, None, None, Some(mongo), true).await
+    }
+
+    /// Passes no connection on, as with `AllowTcpForwarding no`.
+    pub async fn without_forwarding(prompter: Scripted) -> Self {
+        Self::build(prompter, None, None, None, false).await
     }
 
     async fn build(
@@ -100,6 +105,7 @@ impl Bench {
         password: Option<&str>,
         postgres: Option<u16>,
         mongo: Option<u16>,
+        forwarding: bool,
     ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let key = generate_key();
@@ -118,6 +124,7 @@ impl Bench {
             max_sessions: 10,
             postgres,
             mongo,
+            forwarding,
         };
         let server = DemoHost::start(options, 0).await.unwrap();
         let config = format!(

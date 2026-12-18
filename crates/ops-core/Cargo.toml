@@ -37,6 +37,7 @@ ops-demo = { path = "../ops-demo" }
 rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
 serde_json.workspace = true
 tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

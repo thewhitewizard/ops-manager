@@ -1,8 +1,14 @@
 //! Disk space of a remote host, read from `df`.
 
-use serde::Serialize;
+use std::path::Path;
 
-use crate::{Error, Result, connection::Output};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    Error, Result,
+    alerts::{Alert, Told},
+    connection::Output,
+};
 
 /// The POSIX format: one line per file system, sizes in KiB.
 pub(crate) const LIST: &str = "df -kP";
@@ -29,6 +35,11 @@ const VIRTUAL: &[&str] = &[
 /// Read-only images, always full, such as snaps.
 const IMAGE_DEVICE: &str = "/dev/loop";
 
+/// In percent: the user is told about a disk that reaches this.
+const FULL: u64 = 90;
+/// In percent: a disk that was told about is told again once it went below.
+const RELIEVED: u64 = 85;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Disk {
     pub device: String,
@@ -39,6 +50,69 @@ pub struct Disk {
     pub used: u64,
     /// Less than `size - used` when a part is reserved to the administrator.
     pub available: u64,
+}
+
+impl Disk {
+    /// Like `df`: space reserved to the administrator is not counted.
+    fn capacity(&self) -> u128 {
+        u128::from(self.used) + u128::from(self.available)
+    }
+
+    fn reaches(&self, percent: u64) -> bool {
+        self.capacity() > 0 && u128::from(self.used) * 100 >= self.capacity() * u128::from(percent)
+    }
+
+    /// Never less than it is: 99.5% is as good as full.
+    fn percent(&self) -> u32 {
+        let percent = (u128::from(self.used) * 100).div_ceil(self.capacity().max(1));
+        u32::try_from(percent).unwrap_or(100)
+    }
+}
+
+/// A disk the user was told about.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct FullDisk {
+    host: String,
+    mount: String,
+}
+
+/// The full disks the user was told about, in `disks.json`.
+pub(crate) struct FullDisks(Told<Vec<FullDisk>>);
+
+impl FullDisks {
+    pub fn open(data: &Path) -> Self {
+        Self(Told::open(data.join("disks.json")))
+    }
+
+    /// What to tell about the disks of a host, just read.
+    pub fn look_at(&self, host: &str, disks: &[Disk]) -> Vec<Alert> {
+        self.0.update(|told| {
+            let mut alerts = Vec::new();
+            for disk in disks {
+                let known = told
+                    .iter()
+                    .position(|known| known.host == host && known.mount == disk.mount);
+                match known {
+                    Some(index) if !disk.reaches(RELIEVED) => {
+                        told.remove(index);
+                    }
+                    None if disk.reaches(FULL) => {
+                        told.push(FullDisk {
+                            host: host.to_owned(),
+                            mount: disk.mount.clone(),
+                        });
+                        alerts.push(Alert::Disk {
+                            host: host.to_owned(),
+                            mount: disk.mount.clone(),
+                            percent: disk.percent(),
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            alerts
+        })
+    }
 }
 
 pub(crate) fn read(output: &Output) -> Result<Vec<Disk>> {
@@ -119,6 +193,38 @@ mod tests {
         assert_eq!(mounts, ["/", "/boot", "/mnt/My Media"]);
         assert_eq!(disks[0].size, 96 * 1024 * 1024 * 1024);
         assert_eq!(disks[0].used, 18 * 1024 * 1024 * 1024);
+    }
+
+    #[test]
+    fn tells_about_a_full_disk_once_until_it_has_room_again() {
+        let directory = tempfile::tempdir().unwrap();
+        let disk = |used: u64| Disk {
+            device: "/dev/sda1".into(),
+            mount: "/".into(),
+            // A part is reserved to the administrator.
+            size: 1100,
+            used,
+            available: 1000 - used,
+        };
+        let told = |disks: &FullDisks, used| disks.look_at("web", &[disk(used)]);
+        let disks = FullDisks::open(directory.path());
+        assert!(told(&disks, 899).is_empty());
+        let alert = Alert::Disk {
+            host: "web".into(),
+            mount: "/".into(),
+            percent: 91,
+        };
+        assert_eq!(told(&disks, 901), [alert]);
+        assert!(told(&disks, 950).is_empty());
+        assert!(told(&disks, 850).is_empty(), "85% is not below 85%");
+        assert!(told(&disks, 900).is_empty());
+
+        let disks = FullDisks::open(directory.path());
+        assert!(told(&disks, 920).is_empty(), "known after a restart");
+        assert_eq!(disks.look_at("db", &[disk(920)]).len(), 1);
+        assert!(told(&disks, 849).is_empty());
+        assert!(told(&disks, 899).is_empty());
+        assert_eq!(told(&disks, 900).len(), 1);
     }
 
     #[test]

@@ -2,10 +2,6 @@ import type { Check, CheckStatus } from "../ipc";
 import type { Health } from "./containers";
 
 const DAY = 24 * 60 * 60 * 1000;
-/** A certificate that ends sooner deserves a look. */
-export const CERTIFICATE_WARNING_DAYS = 21;
-/** A certificate that ends sooner needs renewing now. */
-export const CERTIFICATE_ALERT_DAYS = 7;
 
 /** Intervals offered, in seconds. */
 export const INTERVALS = [30, 60, 300, 900, 3600];
@@ -35,28 +31,28 @@ export function certificateDays(status: CheckStatus, now: number): number | unde
   return Math.floor((Date.parse(status.certificate) - now) / DAY);
 }
 
-export function describeCertificate(days: number): string {
+export function describeCertificate(days: number, ending: CheckStatus["ending"]): string {
   if (days < 0) return "certificate expired";
   if (days === 0) return "certificate ends today";
   if (days === 1) return "certificate ends tomorrow";
-  if (days < CERTIFICATE_WARNING_DAYS) return `certificate ends in ${days} days`;
-  return `certificate ${days} days`;
+  return ending ? `certificate ends in ${days} days` : `certificate ${days} days`;
 }
 
 /** How the certificate weighs on the health of a check. */
-function certificateHealth(days: number | undefined): Health {
-  if (days === undefined || days >= CERTIFICATE_WARNING_DAYS) return "good";
-  return days < CERTIFICATE_ALERT_DAYS ? "bad" : "busy";
+function certificateHealth({ ending }: CheckStatus): Health {
+  if (!ending) return "good";
+  return ending === "now" ? "bad" : "busy";
 }
 
-export function healthOf(status: CheckStatus, now: number): Health {
+export function healthOf(status: CheckStatus): Health {
   switch (status.state) {
     case "down":
       return "bad";
     case "waiting":
+    case "blocked":
       return "busy";
     case "up":
-      return certificateHealth(certificateDays(status, now));
+      return certificateHealth(status);
     default:
       return "off";
   }
@@ -65,7 +61,7 @@ export function healthOf(status: CheckStatus, now: number): Health {
 /** The second line of a check in the list, which shows where it leaves from. */
 export function describeCheck(status: CheckStatus, now: number): string {
   const days = certificateDays(status, now);
-  const certificate = days === undefined ? [] : [describeCertificate(days)];
+  const certificate = days === undefined ? [] : [describeCertificate(days, status.ending)];
   switch (status.state) {
     case "pending":
       return "Waiting for its first answer";
@@ -73,6 +69,8 @@ export function describeCheck(status: CheckStatus, now: number): string {
       return "Paused";
     case "waiting":
       return status.problem ?? "Waiting";
+    case "blocked":
+      return status.problem ?? "Cannot be checked from this host";
     case "down":
       return [status.problem ?? "Down", ...certificate].join(" · ");
     case "up":
@@ -89,14 +87,14 @@ export function summarize(
   if (down.length === 1) return { text: `${nameOf(down[0]!)} down`, health: "bad" };
   if (down.length) return { text: `${down.length} checks down`, health: "bad" };
   const ending = statuses
-    .filter(({ state }) => state === "up")
-    .map((status) => ({ status, days: certificateDays(status, now) }))
-    .filter(({ days }) => days !== undefined && days < CERTIFICATE_WARNING_DAYS)
-    .sort((a, b) => a.days! - b.days!);
+    .filter(({ state, ending }) => state === "up" && ending)
+    .map((status) => ({ status, days: certificateDays(status, now) ?? 0 }))
+    .sort((a, b) => a.days - b.days);
   const [first] = ending;
   if (!first) return undefined;
-  const text = `${nameOf(first.status)}: ${describeCertificate(first.days!)}`;
-  return { text, health: certificateHealth(first.days) };
+  const { status, days } = first;
+  const text = `${nameOf(status)}: ${describeCertificate(days, status.ending)}`;
+  return { text, health: certificateHealth(status) };
 }
 
 /** What the checks sent from a host say about it, if anything is wrong. */

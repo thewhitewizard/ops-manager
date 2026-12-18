@@ -72,6 +72,10 @@ pub enum Error {
     #[error("{0}")]
     Tunnel(String),
 
+    /// The host passes nothing on, whatever the address.
+    #[error("This server does not allow tunnels (AllowTcpForwarding in its sshd_config)")]
+    TunnelsForbidden,
+
     #[error("{0}")]
     Check(String),
 

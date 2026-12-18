@@ -15,12 +15,14 @@ function status(change: Partial<CheckStatus> = {}): CheckStatus {
     containing: "",
     every: 60,
     enabled: true,
+    notify: true,
     state: "up",
     problem: null,
     code: 200,
     millis: 12,
     history: [12],
     certificate: null,
+    ending: null,
     checked: null,
     ...change,
   };
@@ -39,14 +41,19 @@ it("says how a check is doing", () => {
   const down = status({ state: "down", problem: "Answered 503" });
   expect(describeCheck(down, NOW)).toBe("Answered 503");
   expect(describeCheck(status({ state: "paused" }), NOW)).toBe("Paused");
+  const problem = "This server does not allow tunnels";
+  const blocked = status({ state: "blocked", problem });
+  expect(describeCheck(blocked, NOW)).toBe(problem);
+  expect(healthOf(blocked)).toBe("busy");
+  expect(summarize([blocked], NOW)).toBeUndefined();
 });
 
 it("warns before a certificate ends", () => {
-  expect(healthOf(status({ certificate: inDays(64) }), NOW)).toBe("good");
-  expect(healthOf(status({ certificate: inDays(12) }), NOW)).toBe("busy");
-  expect(healthOf(status({ certificate: inDays(3) }), NOW)).toBe("bad");
-  expect(healthOf(status({ state: "down" }), NOW)).toBe("bad");
-  expect(healthOf(status({ state: "paused" }), NOW)).toBe("off");
+  expect(healthOf(status({ certificate: inDays(64) }))).toBe("good");
+  expect(healthOf(status({ certificate: inDays(12), ending: "soon" }))).toBe("busy");
+  expect(healthOf(status({ certificate: inDays(3), ending: "now" }))).toBe("bad");
+  expect(healthOf(status({ state: "down" }))).toBe("bad");
+  expect(healthOf(status({ state: "paused" }))).toBe("off");
   expect(describeCheck(status({ certificate: inDays(-2) }), NOW)).toContain("certificate expired");
 });
 
@@ -58,7 +65,11 @@ it("sums up what is wrong", () => {
     health: "bad",
   });
   expect(summarize([down, down], NOW)?.text).toBe("2 checks down");
-  const ending = status({ url: "https://grafana.example.com", certificate: inDays(12) });
+  const ending = status({
+    url: "https://grafana.example.com",
+    certificate: inDays(12),
+    ending: "soon",
+  });
   expect(summarize([status(), ending], NOW)).toEqual({
     text: "grafana.example.com: certificate ends in 12 days",
     health: "busy",

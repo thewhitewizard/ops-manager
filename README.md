@@ -35,8 +35,8 @@ to macOS and Linux, but neither has been tried yet.
 - **Creates projects** on your hosts: a folder under git, a GitHub repository if you want one, and
   Claude started in it.
 - **Shows CPU and memory** of the host you are on, at a glance.
-- **Checks web services** again and again, from your computer or from a host, and warns before a
-  certificate ends.
+- **Checks web services** again and again, from your computer or from a host, and notifies you when
+  one goes down or its certificate is about to end.
 - **Shows disk space**, and how much of it goes to Docker images, volumes and build cache. A disk
   over 80% full stays in sight.
 - **Runs saved commands** in the shell you are in, asking for the parts that change.
@@ -154,11 +154,25 @@ contains the text you ask for, if any. The certificate of an `https` address is 
 days left show in the list, in amber below 21 days and in red below 7. A host whose checks fail turns
 red in the host list, and the status bar says what is wrong.
 
-- Checks run while the app is open. Redirections are not followed: their code is the answer.
+- You get a notification after two failures in a row, and another when the service answers again. A
+  certificate gets one below 21 days, and one below 7. What happens within a few seconds makes a single
+  notification. Untick **Notify me** in a check to silence it.
+- On Windows, notifications need the installer to have run once: with the bare `.exe` alone, Windows shows
+  none.
+- While a check is active, closing the window leaves an icon in the notification area, and checks go on.
+  Pause or delete them all, and the routines, for the app to quit with its window.
+- Redirections are not followed: their code is the answer.
 - A check from a host never asks for a password on its own. When the host needs one, the check waits
-  until you open a shell on it, or press **Check now**.
+  until you open a shell on it, or press **Check now**. A host that does not allow tunnels
+  (`AllowTcpForwarding no`) cannot send any: the check says so, and does not count as down.
 - Certificates are trusted as Windows trusts them. A self-signed one shows as not trusted, with its
   end date all the same.
+
+### Disk notifications
+
+A disk that reaches 90% gets one notification, and another only after it went back below 85%. Disks are
+read for the host of the active shell, or the one whose disks you look at: nothing is read without the
+window.
 
 ### Status bar
 
@@ -229,8 +243,8 @@ A routine runs a script on some hosts, at a set time on chosen days or at interv
 `Documents/Ops Manager/<routine>/<date> <host>.txt`, and the oldest files go once there are more
 than you asked to keep.
 
-- Routines run on your computer, so the application has to be running. While a routine is active,
-  closing the window leaves an icon in the notification area, without the web view.
+- Routines run on your computer, so the application has to be running. While a routine or a
+  [check](#checks) is active, closing the window leaves an icon in the notification area, without the web view.
 - A run missed while the application was closed is caught up once, when it starts.
 - Nobody is there to type a passphrase: use the SSH agent, or keep a shell open on the host.
 - When a server refuses the login, the routine is paused instead of trying again and again.

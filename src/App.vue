@@ -5,6 +5,7 @@ import CheckEditor from "./components/CheckEditor.vue";
 import CommandEditor from "./components/CommandEditor.vue";
 import CommandPalette from "./components/CommandPalette.vue";
 import ContextMenu from "./components/ContextMenu.vue";
+import HostConnections from "./components/HostConnections.vue";
 import HostPalette from "./components/HostPalette.vue";
 import HostSidebar from "./components/HostSidebar.vue";
 import PaneArea from "./components/PaneArea.vue";
@@ -76,6 +77,11 @@ import { tabs } from "./state/workspace";
         :folder="overlay.dialog.folder"
       />
       <NewProject v-else-if="overlay.dialog.type === 'newProject'" :alias="overlay.dialog.alias" />
+      <HostConnections
+        v-else-if="overlay.dialog.type === 'hostConnections'"
+        :key="overlay.dialog.alias"
+        :alias="overlay.dialog.alias"
+      />
       <NewTunnel v-else-if="overlay.dialog.type === 'newTunnel'" />
       <DatabaseEditor
         v-else-if="overlay.dialog.type === 'editDatabase'"

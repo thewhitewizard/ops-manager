@@ -25,6 +25,7 @@ use crate::{
     docker::{self, Docker, Reply},
     files::{self, Files},
     pty,
+    sessions::Sessions,
     tmux::Tmux,
     usage,
 };
@@ -37,6 +38,7 @@ pub struct Server {
     options: Options,
     docker: Arc<Mutex<Docker>>,
     tmux: Arc<Mutex<Tmux>>,
+    sessions: Arc<Mutex<Sessions>>,
 }
 
 impl Server {
@@ -45,6 +47,7 @@ impl Server {
             options,
             docker: Arc::default(),
             tmux: Arc::default(),
+            sessions: Arc::default(),
         }
     }
 }
@@ -57,6 +60,7 @@ impl server::Server for Server {
             options: self.options.clone(),
             docker: self.docker.clone(),
             tmux: self.tmux.clone(),
+            sessions: self.sessions.clone(),
             channels: HashMap::new(),
             rooms: HashMap::new(),
             room: Room::default(),
@@ -108,6 +112,7 @@ pub struct Client {
     options: Options,
     docker: Arc<Mutex<Docker>>,
     tmux: Arc<Mutex<Tmux>>,
+    sessions: Arc<Mutex<Sessions>>,
     channels: HashMap<ChannelId, Channel<Msg>>,
     /// Held for each of them, then by what runs there until it ends.
     rooms: HashMap<ChannelId, Room>,
@@ -154,6 +159,11 @@ impl Client {
                 status: 127,
             }
         })
+    }
+
+    fn ask_sessions(&self, command: &str) -> Option<Reply> {
+        let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        sessions.answer(command)
     }
 
     /// Answers like a Linux host asked for the folders of its terminals.
@@ -375,6 +385,7 @@ impl server::Handler for Client {
             .or_else(|| self.ask_docker(&command))
             .or_else(|| disk::answer(&command))
             .or_else(|| usage::answer(&command, &self.options.name))
+            .or_else(|| self.ask_sessions(&command))
             .or_else(|| self.tell_folders(&command))
             .or_else(|| self.ask_tmux(&command));
         if answer.is_none()

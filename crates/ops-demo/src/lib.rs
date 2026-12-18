@@ -10,6 +10,7 @@ pub mod mongo;
 pub mod postgres;
 mod pty;
 mod server;
+mod sessions;
 mod tmux;
 mod usage;
 

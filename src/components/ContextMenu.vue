@@ -46,7 +46,7 @@ function pick(colour: string) {
 }
 
 function move(step: number) {
-  const buttons = [...menu.value!.querySelectorAll("button")];
+  const buttons = [...menu.value!.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
   const from = index < 0 && step < 0 ? 0 : index;
   buttons[(from + step + buttons.length) % buttons.length]?.focus();
@@ -86,6 +86,8 @@ function move(step: number) {
         type="button"
         role="menuitem"
         :class="{ separated: item.separated || (colours && item === items[0]) }"
+        :disabled="!!item.disabled"
+        :title="item.disabled"
         @click="choose(item)"
       >
         <span v-if="item.light" class="light" :class="item.light" />
@@ -170,7 +172,12 @@ button {
   content: "";
 }
 
-button:not(.colour):hover,
+button:disabled {
+  color: var(--text-faint);
+  opacity: 0.7;
+}
+
+button:not(.colour, :disabled):hover,
 button:not(.colour):focus-visible {
   outline: none;
   background: var(--selected);

@@ -22,6 +22,7 @@ use ops_core::{
     project::{NewProject, Project},
     routines::{Routine, RoutineId, Routines, Run, Status},
     script::{self, Syntax},
+    sessions::{Closing, SessionRef, Sessions},
     shell::{Exit, Screen, Size},
     ssh_config::HostSummary,
     tmux::{NewWindow, Window, WindowRef},
@@ -374,6 +375,24 @@ pub async fn docker_usage(
     alias: String,
 ) -> Result<DockerUsage> {
     Ok(workspace.docker_usage(&alias).await?)
+}
+
+#[tauri::command]
+pub async fn list_sessions(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+) -> Result<Sessions> {
+    Ok(workspace.sessions(&alias).await?)
+}
+
+#[tauri::command]
+pub async fn close_sessions(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+    sessions: Vec<SessionRef>,
+    force: bool,
+) -> Result<Vec<Closing>> {
+    Ok(workspace.close_sessions(&alias, &sessions, force).await?)
 }
 
 #[tauri::command]

@@ -39,6 +39,7 @@ to macOS and Linux, but neither has been tried yet.
   one goes down or its certificate is about to end.
 - **Shows disk space**, and how much of it goes to Docker images, volumes and build cache. A disk
   over 80% full stays in sight.
+- **Lists the SSH sessions of a host**, and closes those that were forgotten.
 - **Runs saved commands** in the shell you are in, asking for the parts that change.
 - **Broadcasts a command** to several hosts, and puts together those that answer the same.
 - **Runs routines** on a schedule, on one or several hosts, and keeps their output in text files.
@@ -167,6 +168,22 @@ red in the host list, and the status bar says what is wrong.
   (`AllowTcpForwarding no`) cannot send any: the check says so, and does not count as down.
 - Certificates are trusted as Windows trusts them. A self-signed one shows as not trusted, with its
   end date all the same.
+
+### Connections
+
+A laptop that sleeps or a network that drops can leave its SSH sessions open on the server for months.
+Right-click a host you are connected to, then **Connections…**, to see them: who opened each one,
+from where, when, what runs in it, and for how long its terminals were not used.
+
+- Nothing tells a lost client from a quiet one: you choose what to close, and confirm it.
+  **Select older than a day** helps.
+- The connection of Ops Manager itself cannot be closed there.
+- What runs in a terminal ends with its session. Programs started with `tmux` or `nohup` go on, and
+  commands without a terminal may too.
+- A session that does not end when asked to can be forced to.
+- The sessions of other users need `sudo` without a password.
+- The address is missing when the host does not tell, which is common for file transfers.
+- It needs OpenSSH on a Linux host. Its configuration is never changed.
 
 ### Disk notifications
 

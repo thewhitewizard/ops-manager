@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { THIS_COMPUTER } from "../ipc";
 import { hostAlert } from "../model/checks";
 import { isMac } from "../shortcuts";
 import { checkList, now } from "../state/checks";
 import { hostList, matchComputer, matchHosts, type Destination } from "../state/hosts";
-import { openMenu } from "../state/interface";
+import { openMenu, overlay } from "../state/interface";
 import { preferences } from "../state/preferences";
+import { tunnelList } from "../state/tunnels";
 import { activePane, isTerminal, openBroadcast, openHost, panes } from "../state/workspace";
 import AppLogo from "./AppLogo.vue";
 import DatabaseList from "./DatabaseList.vue";
@@ -44,12 +46,28 @@ function openFirst() {
   openHost(host.alias);
 }
 
+/** A connection lasts as long as something uses it. */
+function isConnected(alias: string): boolean {
+  return openShells.value.has(alias) || tunnelList.tunnels.some((tunnel) => tunnel.alias === alias);
+}
+
 function showMenu(event: MouseEvent, { alias }: Destination) {
   openMenu(event, [
     { label: "Open in new tab", action: () => openHost(alias) },
     { label: "Open in split right", action: () => openHost(alias, "row") },
     { label: "Open in split down", action: () => openHost(alias, "column") },
+    ...(alias === THIS_COMPUTER ? [] : [connectionsItem(alias)]),
   ]);
+}
+
+/** Looking at the connections of a host must not open one. */
+function connectionsItem(alias: string) {
+  return {
+    label: "Connections…",
+    separated: true,
+    disabled: isConnected(alias) ? undefined : "Open a shell on this host first",
+    action: () => (overlay.dialog = { type: "hostConnections", alias }),
+  };
 }
 
 function moveSelection(event: KeyboardEvent) {

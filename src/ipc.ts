@@ -346,13 +346,16 @@ export interface Check {
   /** Seconds between two requests. */
   every: number;
   enabled: boolean;
+  /** Whether the user wants notifications about it. */
+  notify: boolean;
 }
 
-export type CheckState = "pending" | "up" | "down" | "waiting" | "paused";
+/** A blocked check cannot leave from its host: nobody knows how the service is. */
+export type CheckState = "pending" | "up" | "down" | "waiting" | "blocked" | "paused";
 
 export interface CheckStatus extends Check {
   state: CheckState;
-  /** Why it is down or waiting. */
+  /** Why it is down, waiting or blocked. */
   problem: string | null;
   code: number | null;
   millis: number | null;
@@ -360,6 +363,8 @@ export interface CheckStatus extends Check {
   history: (number | null)[];
   /** When the certificate of the server expires. */
   certificate: string | null;
+  /** Whether that is soon, or so soon that it needs renewing now. */
+  ending: "soon" | "now" | null;
   checked: string | null;
 }
 

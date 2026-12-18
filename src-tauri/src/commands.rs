@@ -4,6 +4,7 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use ops_core::{
     Error, Program, ShellId, Workspace,
+    alerts::Alerts,
     assistant::{Assistant, Outcome},
     broadcast::{Answer, BroadcastId, Broadcasts},
     checks::{self, Check, CheckId, Checks},
@@ -357,8 +358,14 @@ pub async fn read_usage(
 }
 
 #[tauri::command]
-pub async fn list_disks(workspace: State<'_, Arc<Workspace>>, alias: String) -> Result<Vec<Disk>> {
-    Ok(workspace.disks(&alias).await?)
+pub async fn list_disks(
+    workspace: State<'_, Arc<Workspace>>,
+    alerts: State<'_, Arc<Alerts>>,
+    alias: String,
+) -> Result<Vec<Disk>> {
+    let disks = workspace.disks(&alias).await?;
+    alerts.disks_read(&alias, &disks);
+    Ok(disks)
 }
 
 #[tauri::command]

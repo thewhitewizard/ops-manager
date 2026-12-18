@@ -204,14 +204,10 @@ impl Connection {
         };
         match answer {
             Ok(Ok(channel)) => Ok(channel),
-            Ok(Err(russh::Error::ChannelOpenFailure(reason))) => Err(Error::Tunnel(match reason {
-                ChannelOpenFailure::AdministrativelyProhibited => {
-                    "This server does not allow tunnels (AllowTcpForwarding in its \
-                         sshd_config)"
-                        .into()
-                }
-                _ => format!("Nothing answers on {address}:{port}"),
-            })),
+            Ok(Err(russh::Error::ChannelOpenFailure(reason))) => Err(match reason {
+                ChannelOpenFailure::AdministrativelyProhibited => Error::TunnelsForbidden,
+                _ => Error::Tunnel(format!("Nothing answers on {address}:{port}")),
+            }),
             Ok(Err(error)) => Err(error.into()),
             Err(_) => Err(Error::Tunnel(format!("No answer from {address}:{port}"))),
         }

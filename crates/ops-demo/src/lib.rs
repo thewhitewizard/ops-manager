@@ -53,6 +53,8 @@ pub struct Options {
     pub postgres: Option<u16>,
     /// The same, for the MongoDB container.
     pub mongo: Option<u16>,
+    /// Whether it passes connections on, as `AllowTcpForwarding`.
+    pub forwarding: bool,
 }
 
 /// A running server, stopped when dropped.

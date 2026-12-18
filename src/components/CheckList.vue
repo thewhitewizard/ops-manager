@@ -63,7 +63,7 @@ function showMenu(event: MouseEvent, check: CheckStatus) {
           :key="check.id"
           :name="nameOf(check)"
           :detail="describeCheck(check, now)"
-          :light="healthOf(check, now)"
+          :light="healthOf(check)"
           @open="edit(check)"
           @menu="showMenu($event, check)"
         >

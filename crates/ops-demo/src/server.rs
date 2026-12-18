@@ -269,6 +269,11 @@ impl server::Handler for Client {
         reply: ChannelOpenHandle,
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if !self.options.forwarding {
+            let reason = ChannelOpenFailure::AdministrativelyProhibited;
+            reply.reject(reason).await;
+            return Ok(());
+        }
         let service = docker::service_at(host, port);
         let (host, port) = match (service, self.options.postgres) {
             // The real servers behind the database containers.

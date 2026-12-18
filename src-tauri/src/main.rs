@@ -8,15 +8,15 @@ mod vault;
 use std::{error::Error, path::PathBuf, sync::Arc};
 
 use ops_core::{
-    HostKeyStore, Workspace, assistant::Assistant, broadcast::Broadcasts, checks::Checks,
-    commands::Commands, database::Databases, favorites::Favorites, routines::Routines,
-    transfer::Transfers, tunnel::Tunnels,
+    HostKeyStore, Workspace, alerts::Alerts, assistant::Assistant, broadcast::Broadcasts,
+    checks::Checks, commands::Commands, database::Databases, favorites::Favorites,
+    routines::Routines, transfer::Transfers, tunnel::Tunnels,
 };
-use tauri::{App, Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{App, Manager, RunEvent, WindowEvent};
 use tracing_subscriber::EnvFilter;
 
 use crate::{
-    lifecycle::RoutineObserver,
+    lifecycle::{CheckObserver, NoticeObserver, RoutineObserver},
     questions::{Questions, WindowPrompter},
     vault::Keychain,
 };
@@ -29,9 +29,6 @@ const DATA_VARIABLE: &str = "OPS_MANAGER_DATA_DIR";
 const RESULTS_VARIABLE: &str = "OPS_MANAGER_RESULTS_DIR";
 /// Overrides where files are downloaded.
 const DOWNLOADS_VARIABLE: &str = "OPS_MANAGER_DOWNLOADS_DIR";
-
-/// Checks or their state changed.
-const CHECKS_CHANGED: &str = "checks-changed";
 
 /// Where files are downloaded, unless the user chooses.
 pub struct Downloads(PathBuf);
@@ -184,10 +181,13 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
     let workspace = Arc::new(Workspace::new(config, host_keys, Arc::new(prompter)));
     let observer = Arc::new(RoutineObserver(app.handle().clone()));
     let routines = Arc::new(Routines::new(&data, results, workspace.clone(), observer));
-    let handle = app.handle().clone();
-    let checks = Arc::new(Checks::new(&data, workspace.clone(), move || {
-        let _ = handle.emit(CHECKS_CHANGED, ());
-    }));
+    let notices = Arc::new(NoticeObserver(app.handle().clone()));
+    let alerts = Arc::new(Alerts::new(&data, notices));
+    let observer = Arc::new(CheckObserver {
+        app: app.handle().clone(),
+        alerts: alerts.clone(),
+    });
+    let checks = Arc::new(Checks::new(&data, workspace.clone(), observer));
     app.manage(Tunnels::new(workspace.clone()));
     app.manage(Databases::new(&data, workspace.clone(), Arc::new(keychain)));
     app.manage(Transfers::new(workspace.clone()));
@@ -199,6 +199,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
     app.manage(Favorites::new(&data));
     app.manage(routines.clone());
     app.manage(checks.clone());
+    app.manage(alerts);
     lifecycle::create_tray(app)?;
     tauri::async_runtime::spawn(routines.follow_schedules());
     tauri::async_runtime::spawn(checks.follow());

@@ -59,5 +59,6 @@ export function newCheck(): Check {
     containing: "",
     every: 60,
     enabled: true,
+    notify: true,
   };
 }

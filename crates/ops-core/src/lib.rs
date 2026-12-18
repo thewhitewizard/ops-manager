@@ -5,11 +5,13 @@
 //! opens shells of this computer, described by [`local`].
 //! [`commands`] and [`routines`] hold what the user saved to run later,
 //! [`broadcast`] runs a command on several hosts at once, [`checks`] asks
-//! web services whether they are well, and
+//! web services whether they are well, [`alerts`] tells what deserves a
+//! notification, and
 //! [`assistant`] talks to Claude about a host. [`tunnel`] brings remote ports to
 //! this computer, [`database`] queries database servers, and [`transfer`] copies
 //! files.
 
+pub mod alerts;
 pub mod assistant;
 mod auth;
 pub mod broadcast;

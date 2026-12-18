@@ -2,10 +2,20 @@
 
 mod support;
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    fs,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use jiff::{Timestamp, ToSpan};
-use ops_core::checks::{Check, Checks, State, Status};
+use ops_core::{
+    alerts::Alert,
+    checks::{Check, Checks, Ending, Observer, State, Status},
+};
 use rustls::{ServerConfig, crypto::ring, pki_types::PrivateKeyDer};
 use support::*;
 use tokio::{
@@ -25,15 +35,37 @@ fn check(url: String, from: Option<&str>) -> Check {
         containing: String::new(),
         every: 60,
         enabled: true,
+        notify: true,
+    }
+}
+
+/// Keeps what the user would be told.
+#[derive(Default)]
+struct Told(Mutex<Vec<Alert>>);
+
+impl Observer for Told {
+    fn changed(&self) {}
+
+    fn alert(&self, alert: Alert) {
+        self.0.lock().unwrap().push(alert);
+    }
+}
+
+impl Told {
+    fn take(&self) -> Vec<Alert> {
+        std::mem::take(&mut *self.0.lock().unwrap())
     }
 }
 
 fn open(bench: &Bench) -> Arc<Checks> {
-    Arc::new(Checks::new(
-        bench.directory.path(),
-        bench.workspace.clone(),
-        || {},
-    ))
+    listen(bench).0
+}
+
+fn listen(bench: &Bench) -> (Arc<Checks>, Arc<Told>) {
+    let told = Arc::new(Told::default());
+    let workspace = bench.workspace.clone();
+    let checks = Checks::new(bench.directory.path(), workspace, told.clone());
+    (Arc::new(checks), told)
 }
 
 async fn status(checks: &Checks, id: u32) -> Status {
@@ -138,7 +170,7 @@ async fn waits_for_the_user_instead_of_insisting() {
 #[allow(deprecated)]
 async fn reads_certificates_even_when_they_are_refused() {
     let bench = Bench::new(trusting()).await;
-    let checks = open(&bench);
+    let (checks, told) = listen(&bench);
     let expires = Timestamp::now() + (12 * 24).hours();
 
     let mut parameters = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap();
@@ -175,4 +207,163 @@ async fn reads_certificates_even_when_they_are_refused() {
     );
     let read = status.certificate.expect("the certificate is read");
     assert_eq!(read.as_second(), expires.as_second());
+    assert_eq!(status.ending, Some(Ending::Soon));
+    let ending = |alerts: Vec<Alert>| {
+        alerts
+            .iter()
+            .filter(|alert| matches!(alert, Alert::Certificate { days: 11 | 12, .. }))
+            .count()
+    };
+    assert_eq!(ending(told.take()), 1);
+
+    // Started again, it does not repeat itself.
+    let (checks, told) = listen(&bench);
+    assert_eq!(self::status(&checks, id).await.ending, Some(Ending::Soon));
+    assert_eq!(ending(told.take()), 0);
+}
+
+/// Answers 200 or 503, as told.
+async fn serve_until(healthy: Arc<AtomicBool>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let _ = stream.read(&mut [0; 4096]).await;
+            let code = if healthy.load(Ordering::SeqCst) {
+                200
+            } else {
+                503
+            };
+            let answer = format!("HTTP/1.1 {code} Any\r\nContent-Length: 0\r\n\r\n");
+            let _ = stream.write_all(answer.as_bytes()).await;
+        }
+    });
+    port
+}
+
+#[tokio::test]
+async fn tells_when_a_service_goes_down_then_up() {
+    let bench = Bench::new(trusting()).await;
+    let (checks, told) = listen(&bench);
+    let healthy = Arc::new(AtomicBool::new(true));
+    let port = serve_until(healthy.clone()).await;
+    let mut wanted = check(format!("http://127.0.0.1:{port}/"), None);
+    wanted.name = "Shop".into();
+    let id = checks.save(wanted.clone()).unwrap();
+    wanted.id = id;
+
+    assert_eq!(status(&checks, id).await.state, State::Up);
+    healthy.store(false, Ordering::SeqCst);
+    assert_eq!(status(&checks, id).await.state, State::Down);
+    assert_eq!(told.take(), [], "one failure may be a hiccup");
+    status(&checks, id).await;
+    let down = Alert::Down {
+        check: "Shop".into(),
+        reason: "Answered 503".into(),
+    };
+    assert_eq!(told.take(), [down]);
+
+    // Another name does not make it another failure.
+    wanted.name = "Bookshop".into();
+    checks.save(wanted.clone()).unwrap();
+    status(&checks, id).await;
+    assert_eq!(status(&checks, id).await.history.len(), 5);
+    assert_eq!(told.take(), []);
+
+    healthy.store(true, Ordering::SeqCst);
+    status(&checks, id).await;
+    let alerts = told.take();
+    assert!(
+        matches!(&alerts[..], [Alert::Up { check, .. }] if check == "Bookshop"),
+        "{alerts:?}"
+    );
+
+    wanted.notify = false;
+    checks.save(wanted).unwrap();
+    healthy.store(false, Ordering::SeqCst);
+    for _ in 0..3 {
+        status(&checks, id).await;
+    }
+    assert_eq!(told.take(), [], "it was silenced");
+}
+
+#[tokio::test]
+async fn a_paused_check_tells_nothing() {
+    let bench = Bench::new(trusting()).await;
+    let (checks, told) = listen(&bench);
+    let port = serve("HTTP/1.1 503 Any\r\nContent-Length: 0\r\n\r\n").await;
+    let id = checks
+        .save(check(format!("http://127.0.0.1:{port}/"), None))
+        .unwrap();
+    assert!(checks.has_enabled());
+    status(&checks, id).await;
+    checks.enable(id, false).unwrap();
+    assert!(!checks.has_enabled());
+    for _ in 0..2 {
+        assert_eq!(status(&checks, id).await.state, State::Paused);
+    }
+    checks.enable(id, true).unwrap();
+    status(&checks, id).await;
+    assert_eq!(told.take(), [], "it starts afresh");
+    status(&checks, id).await;
+    assert_eq!(told.take().len(), 1);
+    checks.delete(id).unwrap();
+    assert!(!checks.has_enabled());
+}
+
+#[tokio::test]
+async fn the_answer_to_a_deleted_check_does_not_count() {
+    let bench = Bench::new(trusting()).await;
+    let (checks, told) = listen(&bench);
+    // Accepts, and never answers.
+    let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = silent.local_addr().unwrap().port();
+    let id = checks
+        .save(check(format!("http://127.0.0.1:{port}/"), None))
+        .unwrap();
+    let asking = tokio::spawn({
+        let checks = checks.clone();
+        async move { checks.run_now(id).await }
+    });
+    let (stream, _) = silent.accept().await.unwrap();
+    checks.delete(id).unwrap();
+    let port = serve("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").await;
+    let next = checks
+        .save(check(format!("http://127.0.0.1:{port}/"), None))
+        .unwrap();
+    assert_eq!(next, id, "the number is given again");
+    assert_eq!(status(&checks, next).await.state, State::Up);
+    drop(stream);
+    asking.await.unwrap().unwrap();
+    let status = checks.list().unwrap().remove(0);
+    assert_eq!((status.state, status.history.len()), (State::Up, 1));
+    assert_eq!(told.take(), []);
+}
+
+#[tokio::test]
+async fn a_host_that_refuses_tunnels_is_not_an_outage() {
+    let bench = Bench::without_forwarding(trusting()).await;
+    let (checks, told) = listen(&bench);
+    let id = checks
+        .save(check("http://localhost:3001/health".into(), Some("web")))
+        .unwrap();
+    for _ in 0..3 {
+        let status = status(&checks, id).await;
+        assert_eq!(status.state, State::Blocked, "{status:?}");
+        assert!(status.problem.unwrap().contains("AllowTcpForwarding"));
+    }
+    assert_eq!(told.take(), []);
+}
+
+#[tokio::test]
+async fn loads_checks_of_an_earlier_version() {
+    let bench = Bench::new(trusting()).await;
+    let saved = r#"[{
+        "id": 4, "name": "Shop", "url": "https://shop.example.com/", "from": null,
+        "expect": 200, "containing": "", "every": 300, "enabled": true
+    }]"#;
+    fs::write(bench.path("checks.json"), saved).unwrap();
+    let status = open(&bench).list().unwrap().remove(0);
+    assert_eq!((status.check.id, status.check.every), (4, 300));
+    assert!(status.check.notify);
 }

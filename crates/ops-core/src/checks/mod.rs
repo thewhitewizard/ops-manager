@@ -6,6 +6,7 @@
 //! the way, to see it coming to its end.
 
 pub(crate) mod probe;
+mod watch;
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -18,8 +19,12 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tokio::{net::TcpStream, sync::Notify, time::timeout};
 
-use self::probe::{Address, Answer, Probe, probe};
-use crate::{Attendance, Error, Result, Workspace, store::JsonFile};
+pub use self::watch::Ending;
+use self::{
+    probe::{Address, Answer, Probe, probe},
+    watch::{Certificates, Streak, Turn},
+};
+use crate::{Attendance, Error, Result, Workspace, alerts::Alert, store::JsonFile};
 
 pub type CheckId = u32;
 
@@ -51,6 +56,37 @@ pub struct Check {
     /// Seconds between two requests.
     pub every: u32,
     pub enabled: bool,
+    /// Whether the user wants notifications about it.
+    #[serde(default = "yes")]
+    pub notify: bool,
+}
+
+/// Checks saved by an earlier version notify.
+fn yes() -> bool {
+    true
+}
+
+impl Check {
+    /// Its name, or its address without the scheme, as in the interface.
+    fn label(&self) -> &str {
+        if !self.name.trim().is_empty() {
+            return self.name.trim();
+        }
+        let address = self.url.trim();
+        let address = address.split_once("://").map_or(address, |(_, rest)| rest);
+        address.strip_suffix('/').unwrap_or(address)
+    }
+
+    /// Paused checks can still be asked by hand: the user is there to see.
+    fn is_silent(&self) -> bool {
+        !self.enabled || !self.notify
+    }
+
+    /// Whether what was found for `other` is also true of this one.
+    fn asks_the_same(&self, other: &Self) -> bool {
+        (&self.url, &self.from, self.expect, &self.containing)
+            == (&other.url, &other.from, other.expect, &other.containing)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -62,6 +98,8 @@ pub enum State {
     Down,
     /// Its host needs the user to connect.
     Waiting,
+    /// Its host refuses to pass requests on: the service could not be asked.
+    Blocked,
     Paused,
 }
 
@@ -72,7 +110,7 @@ pub struct Status {
     #[serde(flatten)]
     pub check: Check,
     pub state: State,
-    /// Why it is down or waiting.
+    /// Why it is down, waiting or blocked.
     pub problem: Option<String>,
     /// The last status code received.
     pub code: Option<u16>,
@@ -82,7 +120,17 @@ pub struct Status {
     pub history: Vec<Option<u32>>,
     /// When the certificate of the server expires.
     pub certificate: Option<Timestamp>,
+    /// Whether that is soon.
+    pub ending: Option<Ending>,
     pub checked: Option<Timestamp>,
+}
+
+/// Follows what happens to checks. Called from any thread.
+pub trait Observer: Send + Sync {
+    /// Checks or their state changed.
+    fn changed(&self);
+    /// Something the user should be told, see [`crate::alerts`].
+    fn alert(&self, alert: Alert);
 }
 
 #[derive(Default)]
@@ -96,8 +144,21 @@ struct Live {
     checked: Option<Timestamp>,
     /// When the last request started.
     started: Option<Instant>,
-    running: bool,
+    /// The request on its way: the answer to any other does not count.
+    running: Option<Ticket>,
+    streak: Streak,
 }
+
+impl Live {
+    /// Makes the check due, whatever is on its way.
+    fn ask_again(&mut self) {
+        self.started = None;
+        self.running = None;
+    }
+}
+
+/// Tells requests apart.
+type Ticket = u64;
 
 #[derive(Default)]
 struct Activity {
@@ -105,39 +166,38 @@ struct Activity {
     /// Hosts that refused to connect without the user: they are not tried
     /// again before the user connects, or the server could ban this computer.
     waiting: HashSet<String>,
+    last_ticket: Ticket,
 }
 
 pub struct Checks {
     file: JsonFile<Vec<Check>>,
     workspace: Arc<Workspace>,
-    changed: Box<dyn Fn() + Send + Sync>,
+    observer: Arc<dyn Observer>,
+    certificates: Certificates,
     activity: Mutex<Activity>,
     wake: Notify,
 }
 
 impl Checks {
-    /// `changed` is called whenever checks or their state change.
-    pub fn new(
-        data: &Path,
-        workspace: Arc<Workspace>,
-        changed: impl Fn() + Send + Sync + 'static,
-    ) -> Self {
+    pub fn new(data: &Path, workspace: Arc<Workspace>, observer: Arc<dyn Observer>) -> Self {
         Self {
             file: JsonFile::new(data.join("checks.json")),
             workspace,
-            changed: Box::new(changed),
+            observer,
+            certificates: Certificates::open(data),
             activity: Mutex::default(),
             wake: Notify::new(),
         }
     }
 
     pub fn list(&self) -> Result<Vec<Status>> {
-        let checks = self.file.read()?;
+        let (checks, now) = (self.file.read()?, Timestamp::now());
         let activity = self.activity();
         Ok(checks
             .into_iter()
             .map(|check| {
                 let live = activity.live.get(&check.id);
+                let certificate = live.and_then(|live| live.certificate);
                 let state = match live.and_then(|live| live.state) {
                     _ if !check.enabled => State::Paused,
                     Some(state) => state,
@@ -150,7 +210,8 @@ impl Checks {
                     millis: live.and_then(|live| live.millis),
                     history: live
                         .map_or_else(Vec::new, |live| live.history.iter().copied().collect()),
-                    certificate: live.and_then(|live| live.certificate),
+                    certificate,
+                    ending: certificate.and_then(|expires| Ending::of(expires, now)),
                     checked: live.and_then(|live| live.checked),
                     check,
                 }
@@ -176,18 +237,29 @@ impl Checks {
         {
             return Err(Error::Check("A status code is between 100 and 599".into()));
         }
-        let id = self.file.update(|list| {
+        let (id, same) = self.file.update(|list| {
+            let mut same = false;
             match list.iter_mut().find(|known| known.id == check.id) {
-                Some(known) => *known = check.clone(),
+                Some(known) => {
+                    same = known.asks_the_same(&check) && known.enabled == check.enabled;
+                    *known = check.clone();
+                }
                 None => {
                     check.id = 1 + list.iter().map(|known| known.id).max().unwrap_or(0);
                     list.push(check.clone());
                 }
             }
-            Ok(check.id)
+            Ok((check.id, same))
         })?;
-        // What it found before may not be true of the new address.
-        self.activity().live.remove(&id);
+        {
+            let mut activity = self.activity();
+            if !same {
+                // What it found before may not be true of the new address.
+                activity.live.remove(&id);
+            } else if let Some(live) = activity.live.get_mut(&id) {
+                live.ask_again();
+            }
+        }
         self.announce();
         Ok(id)
     }
@@ -198,6 +270,8 @@ impl Checks {
             Ok(())
         })?;
         self.activity().live.remove(&id);
+        // Its number may be given to another check.
+        self.certificates.forget(id);
         self.announce();
         Ok(())
     }
@@ -211,7 +285,8 @@ impl Checks {
             Ok(())
         })?;
         if let Some(live) = self.activity().live.get_mut(&id) {
-            live.started = None;
+            live.ask_again();
+            live.streak = Streak::default();
         }
         self.announce();
         Ok(())
@@ -228,10 +303,16 @@ impl Checks {
         if let Some(alias) = &check.from {
             self.activity().waiting.remove(alias);
         }
-        if self.begin(id) {
-            self.run(&check, Attendance::Attended).await;
+        if let Some(ticket) = self.begin(id) {
+            self.run(&check, ticket, Attendance::Attended).await;
         }
         Ok(())
+    }
+
+    pub fn has_enabled(&self) -> bool {
+        self.file
+            .read()
+            .is_ok_and(|list| list.iter().any(|known| known.enabled))
     }
 
     /// Asks every check when it is due, forever.
@@ -244,10 +325,10 @@ impl Checks {
                         match self.due_in(&check) {
                             Some(left) => wait = wait.min(left),
                             None => {
-                                if self.begin(check.id) {
+                                if let Some(ticket) = self.begin(check.id) {
                                     let checks = self.clone();
                                     tokio::spawn(async move {
-                                        checks.run(&check, Attendance::Unattended).await;
+                                        checks.run(&check, ticket, Attendance::Unattended).await;
                                     });
                                 }
                             }
@@ -268,7 +349,7 @@ impl Checks {
     fn due_in(&self, check: &Check) -> Option<Duration> {
         let activity = self.activity();
         let live = activity.live.get(&check.id)?;
-        if live.running {
+        if live.running.is_some() {
             return Some(RELOAD);
         }
         let started = live.started?;
@@ -278,39 +359,58 @@ impl Checks {
             .filter(|left| !left.is_zero())
     }
 
-    /// Marks a check as running; `false` if it already was.
-    fn begin(&self, id: CheckId) -> bool {
+    /// Marks a check as running, unless it already was.
+    fn begin(&self, id: CheckId) -> Option<Ticket> {
         let mut activity = self.activity();
+        let ticket = activity.last_ticket + 1;
         let live = activity.live.entry(id).or_default();
-        if live.running {
-            return false;
+        if live.running.is_some() {
+            return None;
         }
-        live.running = true;
+        live.running = Some(ticket);
         live.started = Some(Instant::now());
-        true
+        activity.last_ticket = ticket;
+        Some(ticket)
     }
 
-    async fn run(&self, check: &Check, attendance: Attendance) {
+    async fn run(&self, check: &Check, ticket: Ticket, attendance: Attendance) {
         let outcome = self.ask(check, attendance).await;
+        let now = Timestamp::now();
+        let mut alerts = Vec::new();
         {
             let mut activity = self.activity();
-            let live = activity.live.entry(check.id).or_default();
-            live.running = false;
-            live.checked = Some(Timestamp::now());
-            match outcome {
+            let live = activity.live.get_mut(&check.id);
+            let Some(live) = live.filter(|live| live.running == Some(ticket)) else {
+                // It was changed, paused or deleted in the meantime.
+                return;
+            };
+            live.running = None;
+            live.checked = Some(now);
+            let state = match outcome {
                 Outcome::Waiting(problem) => {
-                    live.state = Some(State::Waiting);
                     live.problem = Some(problem);
+                    State::Waiting
+                }
+                Outcome::Blocked(problem) => {
+                    live.problem = Some(problem);
+                    State::Blocked
                 }
                 Outcome::Probed(Probe {
                     answer,
                     certificate,
                 }) => {
-                    if certificate.is_some() {
-                        live.certificate = certificate;
+                    if let Some(expires) = certificate {
+                        live.certificate = Some(expires);
+                        if !check.is_silent()
+                            && let Some(days) = self.certificates.look_at(check.id, expires, now)
+                        {
+                            alerts.push(Alert::Certificate {
+                                check: check.label().to_owned(),
+                                days,
+                            });
+                        }
                     }
                     let (state, problem) = judge(check, &answer);
-                    live.state = Some(state);
                     live.problem = problem;
                     live.code = answer.as_ref().ok().map(|answer| answer.code);
                     live.millis = answer.as_ref().ok().map(|answer| answer.millis);
@@ -319,10 +419,30 @@ impl Checks {
                     }
                     live.history
                         .push_back(answer.ok().map(|answer| answer.millis));
+                    state
                 }
+            };
+            live.state = Some(state);
+            let check_name = || check.label().to_owned();
+            match live.streak.record(state, check.is_silent()) {
+                Some(Turn::Down) => alerts.push(Alert::Down {
+                    check: check_name(),
+                    reason: live.problem.clone().unwrap_or_default(),
+                }),
+                Some(Turn::Up) => alerts.push(Alert::Up {
+                    check: check_name(),
+                    answer: match (live.code, live.millis) {
+                        (Some(code), Some(millis)) => format!("{code} · {millis} ms"),
+                        _ => String::new(),
+                    },
+                }),
+                None => {}
             }
         }
-        (self.changed)();
+        self.observer.changed();
+        for alert in alerts {
+            self.observer.alert(alert);
+        }
     }
 
     async fn ask(&self, check: &Check, attendance: Attendance) -> Outcome {
@@ -362,6 +482,7 @@ impl Checks {
         let opening = link.connection.open_stream(&address.host, address.port);
         match timeout(TIMEOUT, opening).await {
             Ok(Ok(stream)) => self.probe(stream, &address, started).await,
+            Ok(Err(error @ Error::TunnelsForbidden)) => Outcome::Blocked(error.to_string()),
             Ok(Err(error)) => Outcome::failed(error),
             Err(_) => Outcome::failed(no_answer()),
         }
@@ -380,7 +501,7 @@ impl Checks {
 
     fn announce(&self) {
         self.wake.notify_one();
-        (self.changed)();
+        self.observer.changed();
     }
 
     fn activity(&self) -> MutexGuard<'_, Activity> {
@@ -391,6 +512,7 @@ impl Checks {
 enum Outcome {
     Probed(Probe),
     Waiting(String),
+    Blocked(String),
 }
 
 impl Outcome {
@@ -443,7 +565,28 @@ mod tests {
             containing: containing.into(),
             every: 60,
             enabled: true,
+            notify: true,
         }
+    }
+
+    #[test]
+    fn checks_of_an_earlier_version_notify() {
+        let saved = r#"[{
+            "id": 3, "name": "", "url": "https://shop.example.com/", "from": null,
+            "expect": null, "containing": "", "every": 60, "enabled": true
+        }]"#;
+        let checks: Vec<Check> = serde_json::from_str(saved).unwrap();
+        assert!(checks[0].notify && !checks[0].is_silent());
+    }
+
+    #[test]
+    fn names_checks_after_their_address_unless_told_otherwise() {
+        let mut check = check(None, "");
+        assert_eq!(check.label(), "localhost/health");
+        check.url = "https://shop.example.com/".into();
+        assert_eq!(check.label(), "shop.example.com");
+        check.name = " Shop ".into();
+        assert_eq!(check.label(), "Shop");
     }
 
     fn answer(code: u16, body: &str) -> Result<Answer> {

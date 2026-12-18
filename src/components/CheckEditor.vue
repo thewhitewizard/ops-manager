@@ -20,6 +20,7 @@ const draft = reactive({
   containing: props.check.containing,
   every: props.check.every,
   name: props.check.name,
+  notify: props.check.notify,
 });
 const error = ref("");
 
@@ -69,6 +70,7 @@ function save() {
       expect: expected.value,
       containing: draft.containing,
       every: draft.every,
+      notify: draft.notify,
     }),
   );
 }
@@ -132,6 +134,10 @@ function save() {
         autocomplete="off"
       />
     </FormField>
+    <label class="notify">
+      <input v-model="draft.notify" type="checkbox" />
+      Notify me when it goes down or its certificate is about to end
+    </label>
     <template #footer>
       <DeleteButton v-if="id" @delete="apply(deleteCheck(id))" />
       <button type="button" class="button" @click="close">Cancel</button>
@@ -156,5 +162,15 @@ function save() {
 
 .row + .form-field {
   margin-top: 14px;
+}
+.notify {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.notify input {
+  accent-color: var(--accent);
 }
 </style>

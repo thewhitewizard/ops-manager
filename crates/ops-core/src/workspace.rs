@@ -18,6 +18,7 @@ use crate::{
     local,
     project::{self, NewProject, Project},
     prompt::Absent,
+    sessions::{self, Closing, SessionRef, Sessions},
     shell::{Screen, Shell, Size},
     ssh_config::{HostSettings, LocalUser, SshConfig},
     tmux::{self, NewWindow, Window, WindowRef},
@@ -227,6 +228,24 @@ impl Workspace {
     pub async fn docker_usage(&self, alias: &str) -> Result<DockerUsage> {
         let link = self.connected(alias).await?;
         link.engine.usage(&link.connection).await
+    }
+
+    /// Lists the SSH sessions open on a host, over the existing connection.
+    pub async fn sessions(&self, alias: &str) -> Result<Sessions> {
+        let link = self.connected(alias).await?;
+        sessions::list(&link.connection).await
+    }
+
+    /// Closes SSH sessions of a host, never ours, and says what became of each.
+    /// With `force`, they are not given the time to end properly.
+    pub async fn close_sessions(
+        &self,
+        alias: &str,
+        sessions: &[SessionRef],
+        force: bool,
+    ) -> Result<Vec<Closing>> {
+        let link = self.connected(alias).await?;
+        sessions::close(&link.connection, sessions, force).await
     }
 
     /// Lists tmux windows over the existing connection, or returns `None` when

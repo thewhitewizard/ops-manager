@@ -33,6 +33,7 @@ mod prompt;
 mod route;
 pub mod routines;
 pub mod script;
+pub mod sessions;
 pub mod shell;
 pub mod ssh_config;
 mod store;

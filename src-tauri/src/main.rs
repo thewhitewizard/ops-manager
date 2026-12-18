@@ -88,6 +88,8 @@ fn main() {
             commands::ping_host,
             commands::read_usage,
             commands::list_disks,
+            commands::list_sessions,
+            commands::close_sessions,
             commands::list_windows,
             commands::create_window,
             commands::close_window,

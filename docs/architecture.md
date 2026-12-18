@@ -33,6 +33,22 @@ report the disk below. What Docker stores comes from `docker system df`, asked e
 most because the server has to measure its volumes. Shared layers can make it exceed the used
 space; the interface then scales it down.
 
+### SSH sessions
+
+`sessions` finds the processes titled `sshd: user@pts/0`, or `sshd-session:` since OpenSSH 9.8, in
+`/proc`: one for each connection, whose children are what runs in it. Everything is read by one
+command, in plain `sh`, as a host may allow only 2 sessions at once.
+
+- Our own connection is the parent of the command. It is refused by the command that closes, before
+  any signal, and nothing is listed on a host where it cannot be found.
+- A process number may be used again. A session is its number and its start time; both are checked
+  with the title of the process right before the signal.
+- `TERM` is sent, then the command looks for 5 seconds at what is left. `KILL` is only sent when asked.
+- Signals to other users go through `sudo -n kill`, and nothing else does.
+- Of the environment of a program, only `SSH_CONNECTION` leaves the host. `sftp-server` hides its own,
+  and `who` knows terminals only: the address of a file transfer is often unknown.
+- The advice about `ClientAliveInterval` is given only when all of `sshd_config` could be read.
+
 ### Shells
 
 A `Shell` shows what a `Source` gives: an SSH channel, or a terminal of this computer opened by

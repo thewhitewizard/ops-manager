@@ -18,6 +18,8 @@ export interface MenuItem {
   action: () => void;
   /** Whether a line separates it from the items above. */
   separated?: boolean;
+  /** Why it cannot be chosen, if it cannot. */
+  disabled?: string;
   light?: Health;
 }
 
@@ -31,6 +33,7 @@ export type Dialog =
   | { type: "newWindow"; alias: string; session?: SessionGroup }
   | { type: "launchClaude"; alias: string; folder?: string }
   | { type: "newProject"; alias: string }
+  | { type: "hostConnections"; alias: string }
   | { type: "newTunnel" }
   | { type: "editDatabase"; database: Database }
   /** `problem` says why the last one was refused. */

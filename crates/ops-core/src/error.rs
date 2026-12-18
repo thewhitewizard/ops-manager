@@ -67,6 +67,9 @@ pub enum Error {
     Disk(String),
 
     #[error("{0}")]
+    Sessions(String),
+
+    #[error("{0}")]
     File(String),
 
     #[error("{0}")]

@@ -31,6 +31,42 @@ export interface Container {
   service: string;
 }
 
+/** An SSH session open on a host. The process alone may be reused by a later one. */
+export interface SshSessionRef {
+  process: number;
+  started: number;
+}
+
+export interface SshSession extends SshSessionRef {
+  user: string;
+  /** Null when the host does not tell. */
+  address: string | null;
+  /** Seconds since it was opened. */
+  age: number;
+  /** Seconds since its terminals were last used. */
+  idle: number | null;
+  /** What runs in the foreground of each terminal. */
+  terminals: string[];
+  files: boolean;
+  /** What runs without a terminal. */
+  commands: string[];
+  /** Whether Ops Manager is connected through it. */
+  own: boolean;
+  closable: boolean;
+}
+
+export interface SshSessions {
+  sessions: SshSession[];
+  /** Whether the host is known to keep sessions whose client vanished. */
+  keptForever: boolean;
+}
+
+export interface SessionClosing {
+  process: number;
+  /** `gone`: it had ended before. `denied`: it belongs to someone else. */
+  fate: "closed" | "stayed" | "gone" | "denied";
+}
+
 export type ContainerAction = "start" | "stop" | "restart";
 
 export type TunnelTarget =
@@ -485,6 +521,19 @@ export function controlContainers(
   containers: string[],
 ): Promise<void> {
   return invoke("control_containers", { alias, action, containers });
+}
+
+export function listSshSessions(alias: string): Promise<SshSessions> {
+  return invoke("list_sessions", { alias });
+}
+
+/** With `force`, they are not given the time to end properly. */
+export function closeSshSessions(
+  alias: string,
+  sessions: SshSessionRef[],
+  force: boolean,
+): Promise<SessionClosing[]> {
+  return invoke("close_sessions", { alias, sessions, force });
 }
 
 export function listTunnels(): Promise<Tunnel[]> {

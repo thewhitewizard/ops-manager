@@ -13,7 +13,7 @@ use crate::{
     claude::{self, Launch, Started},
     connection::Connection,
     disk::{self, Disk},
-    docker::{Action, Container, ContainerId, DockerUsage, Engine},
+    docker::{Action, Choice, Cleaned, Container, ContainerId, DockerUsage, Engine, Leftovers},
     files::{Document, Files, Folder, Part},
     local,
     project::{self, NewProject, Project},
@@ -228,6 +228,20 @@ impl Workspace {
     pub async fn docker_usage(&self, alias: &str) -> Result<DockerUsage> {
         let link = self.connected(alias).await?;
         link.engine.usage(&link.connection).await
+    }
+
+    /// Lists what Docker could delete on a host, over the existing connection.
+    /// As slow as [`Self::docker_usage`].
+    pub async fn docker_leftovers(&self, alias: &str) -> Result<Leftovers> {
+        let link = self.connected(alias).await?;
+        link.engine.leftovers(&link.connection).await
+    }
+
+    /// Deletes the chosen images and build cache, over the existing connection,
+    /// and says what became of each. This can take minutes.
+    pub async fn clean_up_docker(&self, alias: &str, choice: &Choice) -> Result<Vec<Cleaned>> {
+        let link = self.connected(alias).await?;
+        link.engine.clean_up(&link.connection, choice).await
     }
 
     /// Lists the SSH sessions open on a host, over the existing connection.

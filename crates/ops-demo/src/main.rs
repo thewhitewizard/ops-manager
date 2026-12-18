@@ -37,7 +37,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             name: name.into(),
             login: Login::Key(key.public_key().clone()),
             shell: ShellMode::Local,
-            docker_needs_sudo: true,
+            docker_needs_sudo: name != "atlas",
             tmux: name != "atlas",
             // Some servers are stricter than the usual 10.
             max_sessions: if name == "bookshop-staging" { 2 } else { 10 },

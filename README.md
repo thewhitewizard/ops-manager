@@ -18,6 +18,8 @@ to macOS and Linux, but neither has been tried yet.
 - **Shows containers** grouped by Compose project, with health and published ports. Follow logs or
   open a shell in one click. Start, stop or restart a container or a whole project from the
   right-click menu. It calls `docker`, then `sudo -n docker` if your account needs it.
+- **Gives disk space back**: see what Docker stores, then delete the build cache and the images you
+  choose, never a volume or a container.
 - **Browses files**: the tree goes where your shell goes, and a file opens, read-only, in a tab or next
   to the shell.
 - **Copies files and folders** both ways: download them, or drop them on a folder of the host.
@@ -184,6 +186,21 @@ from where, when, what runs in it, and for how long its terminals were not used.
 - The sessions of other users need `sudo` without a password.
 - The address is missing when the host does not tell, which is common for file transfers.
 - It needs OpenSSH on a Linux host. Its configuration is never changed.
+
+### Cleaning up Docker
+
+Open **Disk space**, at the bottom of the **Containers** view, to see what Docker stores. **Clean up…**
+lists what it could delete:
+
+- The build cache and the images without a name, which builds leave behind, are ticked.
+- Named images that no container uses are listed one by one, and never ticked for you: some are kept to
+  go back to an earlier version, or for a tool started by hand. They are part of the "unused" figure, which
+  is why it is larger than what is ticked.
+- Volumes and stopped containers are never deleted.
+
+Sizes are what could be freed at most, as images share layers. Docker refuses to delete an image that a
+container started using in the meantime: you are told, and it stays. When a host does not answer in time,
+the clean-up may still be going on there, and Ops Manager says that it does not know.
 
 ### Disk notifications
 

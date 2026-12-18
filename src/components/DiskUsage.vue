@@ -9,8 +9,11 @@ import {
   usedShare,
   type Part,
 } from "../model/disks";
+import { canCleanUp } from "../model/cleanup";
 import type { Disk } from "../ipc";
+import { cleanupOf } from "../state/cleanup";
 import { refreshStorage, storageOf } from "../state/disks";
+import { overlay } from "../state/interface";
 import { preferences } from "../state/preferences";
 import Icon from "./Icon.vue";
 import UsageBar from "./UsageBar.vue";
@@ -33,6 +36,12 @@ const main = computed(() => mainDisk(disks.value));
 const dockerDisk = computed(() => {
   const root = storage.value?.docker?.root;
   return root ? diskOf(disks.value, root) : undefined;
+});
+const cleanup = computed(() => cleanupOf(props.alias));
+/** A clean-up can be followed, or its report read, when nothing is left. */
+const cleaning = computed(() => {
+  if (cleanup.value) return cleanup.value.running ? "Cleaning up…" : "What was cleaned up…";
+  return props.connected && canCleanUp(storage.value?.docker) ? "Clean up…" : "";
 });
 /** The main disk, then the others: all of them, or those about to be full. */
 const shown = computed(() => {
@@ -91,6 +100,15 @@ usePolling(() => [props.alias, props.connected], refresh, CHECK_MS);
             <span class="size">{{ formatSize(segment.size) }}</span>
           </li>
         </ul>
+        <button
+          v-if="preferences.diskDetails && disk === dockerDisk && cleaning"
+          type="button"
+          class="chip"
+          title="Delete images and build cache nothing uses"
+          @click="overlay.dialog = { type: 'cleanUpDocker', alias }"
+        >
+          {{ cleaning }}
+        </button>
       </div>
     </div>
   </section>
@@ -167,6 +185,10 @@ li {
   gap: 8px;
   padding: 2px 0;
   font-size: 12px;
+}
+
+.chip {
+  margin-top: 8px;
 }
 
 .key {

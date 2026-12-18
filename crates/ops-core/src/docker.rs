@@ -1,5 +1,7 @@
 //! Containers of a remote Docker engine, read through its command line.
 
+mod cleanup;
+
 use std::{collections::HashMap, fmt, net::IpAddr, time::Duration};
 
 use serde::{Deserialize, Serialize};
@@ -9,6 +11,8 @@ use crate::{
     Error, Result,
     connection::{Connection, Output},
 };
+
+pub use cleanup::{Choice, Cleaned, Fate, ImageReference, Item, Leftovers, Unnamed, UnusedImage};
 
 const PROBE: &str = "version --format '{{.Server.Version}}'";
 const LIST: &str = concat!(

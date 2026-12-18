@@ -34,6 +34,7 @@ export type Dialog =
   | { type: "launchClaude"; alias: string; folder?: string }
   | { type: "newProject"; alias: string }
   | { type: "hostConnections"; alias: string }
+  | { type: "cleanUpDocker"; alias: string }
   | { type: "newTunnel" }
   | { type: "editDatabase"; database: Database }
   /** `problem` says why the last one was refused. */

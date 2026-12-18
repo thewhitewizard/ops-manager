@@ -245,6 +245,45 @@ export interface DockerUsage {
   buildCache: Stored;
 }
 
+/** Sizes do not add up: images share layers. */
+export interface UnusedImage {
+  reference: string;
+  /** In Docker's words, such as "3 weeks ago". */
+  created: string;
+  size: number;
+  /** The part it shares with no other image, when Docker knows. */
+  own: number | null;
+}
+
+/** What Docker could delete. */
+export interface Leftovers {
+  buildCache: number;
+  /** Images without a name. */
+  unnamed: { count: number; size: number };
+  /** Images with a name that no container uses. */
+  images: UnusedImage[];
+  /** For information: they are never deleted. */
+  volumes: number;
+}
+
+export interface CleanupChoice {
+  images: string[];
+  unnamed: boolean;
+  buildCache: boolean;
+}
+
+export interface Cleaned {
+  item: { type: "image"; reference: string } | { type: "unnamed" } | { type: "buildCache" };
+  /** `untagged`: the image has other names. `unknown`: no answer in time.
+   * `skipped`: never asked for, as something went wrong before. */
+  fate:
+    | { type: "deleted"; freed: number | null }
+    | { type: "refused"; reason: string }
+    | { type: "untagged" }
+    | { type: "unknown" }
+    | { type: "skipped" };
+}
+
 export interface WindowRef {
   session: number;
   window: number;
@@ -646,6 +685,16 @@ export function listDisks(alias: string): Promise<Disk[]> {
 /** Slow on hosts with large volumes. */
 export function dockerUsage(alias: string): Promise<DockerUsage> {
   return invoke("docker_usage", { alias });
+}
+
+/** As slow as `dockerUsage`. */
+export function dockerLeftovers(alias: string): Promise<Leftovers> {
+  return invoke("docker_leftovers", { alias });
+}
+
+/** Resolves once everything was tried, which can take minutes. */
+export function cleanUpDocker(alias: string, choice: CleanupChoice): Promise<Cleaned[]> {
+  return invoke("clean_up_docker", { alias, choice });
 }
 
 /** Resolves to null when tmux is not installed. */

@@ -15,7 +15,7 @@ use ops_core::{
         Outcome as QueryOutcome, Password, Schema, SessionId,
     },
     disk::Disk,
-    docker::{Action, Container, ContainerId, DockerUsage},
+    docker::{Action, Choice, Cleaned, Container, ContainerId, DockerUsage, Leftovers},
     favorites::{Favorite, Favorites},
     files::{Document, Folder, Part},
     local::{self, Computer},
@@ -375,6 +375,23 @@ pub async fn docker_usage(
     alias: String,
 ) -> Result<DockerUsage> {
     Ok(workspace.docker_usage(&alias).await?)
+}
+
+#[tauri::command]
+pub async fn docker_leftovers(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+) -> Result<Leftovers> {
+    Ok(workspace.docker_leftovers(&alias).await?)
+}
+
+#[tauri::command]
+pub async fn clean_up_docker(
+    workspace: State<'_, Arc<Workspace>>,
+    alias: String,
+    choice: Choice,
+) -> Result<Vec<Cleaned>> {
+    Ok(workspace.clean_up_docker(&alias, &choice).await?)
 }
 
 #[tauri::command]

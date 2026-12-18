@@ -16,9 +16,17 @@ overlay          100663296 41943040  54525952      44% /var/lib/docker/rootfs/ov
 tmpfs              1228800       12   1228788       1% /run/user/1000
 ";
 
-pub fn answer(command: &str) -> Option<Reply> {
+/// Of the main disk, in the table.
+const USED: u64 = 41_943_040;
+const AVAILABLE: u64 = 54_525_952;
+
+/// `freed` is what was deleted on the main disk, in bytes.
+pub fn answer(command: &str, freed: u64) -> Option<Reply> {
+    let freed = freed / 1024;
     (command == "df -kP").then(|| Reply::Text {
-        text: TABLE.into(),
+        text: TABLE
+            .replace(&USED.to_string(), &(USED - freed).to_string())
+            .replace(&AVAILABLE.to_string(), &(AVAILABLE + freed).to_string()),
         status: 0,
     })
 }
